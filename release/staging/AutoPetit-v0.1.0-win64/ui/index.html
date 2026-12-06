@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoPetit</title>
+<style>
+:root{
+  --bg:#F5EFD9; --bg-star:#EDE3C1; --row:#DCD6BA; --row-2:#E5DFC5; --row-3:#CFC9AC;
+  --ink:#4A3A22; --ink-2:#85734F; --gold:#D9A62E; --gold-2:#EEC65D; --track:#C6C0A2;
+  --pill:#2F2A22; --white:#F6F1DF; --red:#C45C43; --green:#5E8C3A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
+  color:var(--ink); background-color:var(--bg);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='%23EDE3C1' opacity='.7'%3E%3Cpath d='M18 12 l2.6 6.4 6.4 2.6 -6.4 2.6 -2.6 6.4 -2.6 -6.4 -6.4 -2.6 6.4 -2.6z'/%3E%3Cpath d='M96 44 l3.2 7.8 7.8 3.2 -7.8 3.2 -3.2 7.8 -3.2 -7.8 -7.8 -3.2 7.8 -3.2z'/%3E%3Cpath d='M52 104 l2.2 5.4 5.4 2.2 -5.4 2.2 -2.2 5.4 -2.2 -5.4 -5.4 -2.2 5.4 -2.2z'/%3E%3Cpath d='M124 112 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z'/%3E%3C/g%3E%3C/svg%3E");
+  font-size:13px;user-select:none;-webkit-user-select:none;
+}
+.app{height:100%;display:flex;flex-direction:column;position:relative}
+.topbar{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 10px;cursor:move}
+.brand{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;overflow:hidden}
+.brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0;max-width:100%;overflow:hidden}
+.brand-text .small,.brand-text .big{
+  writing-mode:horizontal-tb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  word-break:keep-all;overflow-wrap:normal;
+}
+.brand-text .small{font-size:10px;color:#A89162;font-weight:700;letter-spacing:1px}
+.brand-text .big{font-size:14px;color:var(--ink);font-weight:800}
+.master-wrap{display:flex;align-items:center;gap:8px;background:var(--row);border-radius:999px;padding:5px 10px 5px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.28);cursor:default}
+.master-wrap .ml{font-size:12px;font-weight:800;white-space:nowrap}
+.master-wrap .switch{width:46px;height:24px}
+.master-wrap .switch::after{width:18px;height:18px;top:3px;left:3px}
+.master-wrap .switch.on::after{left:25px}
+.tabbar{background:var(--pill);border-radius:999px;display:flex;gap:3px;padding:4px;box-shadow:0 2px 6px rgba(60,48,25,.18);cursor:default}
+.tab{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:var(--white);display:grid;place-items:center;cursor:pointer}
+.tab svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tab:hover{background:rgba(255,255,255,.12)}
+.tab.active{background:var(--gold);color:var(--pill)}
+.winbtns{display:flex;gap:5px;align-items:center;cursor:default;flex:none}
+.winbtn{height:30px;border:0;border-radius:999px;background:var(--pill);color:var(--white);display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;padding:0 10px;font-family:inherit;font-size:11px;font-weight:800}
+.winbtn.icon{width:30px;padding:0;border-radius:50%}
+.winbtn:hover{transform:scale(1.04);filter:brightness(1.08)}
+.winbtn.gold{background:var(--gold);color:var(--pill)}
+.winbtn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pages{flex:1;overflow-y:auto;overflow-x:hidden;padding:2px 14px 18px}
+.pages::-webkit-scrollbar{width:7px}
+.pages::-webkit-scrollbar-thumb{background:#C3B68C;border-radius:99px}
+.page{display:none}.page.active{display:block}
+.section{margin:12px 4px 7px;font-size:11px;font-weight:700;color:#A08D64;letter-spacing:.5px}
+.row{min-height:42px;margin-bottom:8px;padding:0 12px;border-radius:15px;background:var(--row);display:flex;align-items:center;gap:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 2px rgba(90,75,45,.07)}
+.row .label{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.row .sub{font-size:11px;color:var(--ink-2);font-weight:500;margin-left:4px}
+.row .value{font-size:12px;color:var(--ink-2);font-weight:600;text-align:right;white-space:nowrap;max-width:58%}
+.row.stack{flex-direction:column;align-items:stretch;padding:10px 12px;gap:8px}
+.row.stack .line{display:flex;align-items:center;gap:10px}
+.hint{width:16px;height:16px;border-radius:50%;background:var(--pill);color:var(--white);font-size:10px;font-weight:800;display:grid;place-items:center;flex:none;cursor:help}
+.switch{width:52px;height:27px;border-radius:99px;background:var(--track);position:relative;cursor:pointer;flex:none;transition:background .18s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#F4EED6;box-shadow:0 1px 3px rgba(70,55,25,.25);transition:left .18s,background .18s}
+.switch.on{background:var(--gold)}.switch.on::after{left:28px;background:var(--gold-2)}
+.slider{-webkit-appearance:none;appearance:none;height:11px;border-radius:99px;background:var(--track);outline:none;flex:1;min-width:70px;cursor:pointer}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:21px;height:21px;border-radius:50%;background:var(--gold);border:3px solid var(--gold-2);box-shadow:0 1px 4px rgba(70,55,25,.3);cursor:pointer}
+.num{font-weight:800;font-size:13px;min-width:42px;text-align:right}
+.dd{position:relative;min-width:100px;height:32px;border-radius:11px;background:var(--row-2);display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 12px;cursor:pointer;flex:none}
+.dd-val{font-size:12px;font-weight:700}
+.dd-arrow{width:18px;height:18px;border-radius:50%;background:var(--pill);display:grid;place-items:center}
+.dd-arrow svg{width:9px;height:9px;stroke:var(--white);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.dd-menu{position:absolute;top:36px;right:0;z-index:20;background:var(--row-2);border-radius:11px;box-shadow:0 6px 18px rgba(60,45,20,.24);padding:5px;display:none;min-width:112px}
+.dd.open .dd-menu{display:block}
+.dd-menu div{padding:7px 10px;border-radius:8px;font-size:12px;font-weight:600}
+.dd-menu div:hover{background:var(--gold);color:var(--pill)}
+.nbox{width:58px;height:30px;border:0;border-radius:10px;background:var(--row-2);color:var(--ink);font-family:inherit;font-size:12px;font-weight:700;text-align:center;outline:none}
+.nbox:focus{box-shadow:0 0 0 2px var(--gold)}
+.btn{border:0;border-radius:12px;background:var(--gold);color:var(--pill);font-family:inherit;font-size:12px;font-weight:800;padding:9px 14px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 2px rgba(90,70,30,.15)}
+.btn.ghost{background:var(--row-2);color:var(--ink)}
+.btn-row{display:flex;gap:8px;margin:10px 2px;flex-wrap:wrap}
+.meter{width:66px;height:8px;border-radius:99px;background:var(--track);overflow:hidden;flex:none}
+.meter i{display:block;height:100%;width:0;border-radius:99px;background:var(--gold);transition:width .2s}
+.detect .value{min-width:120px;max-width:210px;overflow:hidden;text-overflow:ellipsis}
+.detect.good .value{color:var(--green)}.detect.warn .value{color:var(--red)}.detect.mute .value{color:var(--ink-2)}
+.preview{width:100%;height:min(280px,38vh);border-radius:15px;background:rgba(207,201,172,.55);display:grid;place-items:center;overflow:hidden;margin-top:4px;box-shadow:inset 0 1px 3px rgba(80,65,35,.12)}
+.preview img{max-width:100%;max-height:100%;object-fit:contain;display:none}
+.preview img.show{display:block}
+.preview .ph{font-size:12px;color:#9C8C68;font-weight:600}
+.tip{margin:8px 3px 0;font-size:11px;color:#9C8C68;line-height:1.6}
+.path{font-size:11px;color:var(--ink-2);word-break:break-all;font-weight:600}
+
+/* Compact card (default) */
+.compact-body{display:none;flex:1;min-height:0;flex-direction:column;padding:0 10px 10px;gap:8px}
+.compact-master{display:none}
+.act-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 2px 4px;display:flex;flex-direction:column;gap:8px}
+.act-scroll::-webkit-scrollbar{width:6px}
+.act-scroll::-webkit-scrollbar-thumb{background:#C3B68C;border-radius:99px}
+.act-btn{
+  width:100%;min-height:44px;border:0;border-radius:14px;background:var(--row);
+  color:var(--ink);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;
+  padding:10px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 1px 2px rgba(90,75,45,.08);
+  transition:background .15s,color .15s,transform .1s;
+}
+.act-btn.on{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:var(--pill);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 6px rgba(120,85,20,.22)}
+.act-btn:hover{transform:translateY(-1px)}
+.peek-btn{display:none;width:100%;height:100%;border:0;border-radius:10px;background:linear-gradient(180deg,var(--gold-2),var(--gold));color:var(--pill);cursor:pointer;padding:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 3px rgba(80,60,20,.25)}
+.peek-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.rz{position:absolute;z-index:50;background:transparent}
+.rz-e{top:8px;right:0;width:6px;bottom:8px;cursor:ew-resize}
+.rz-s{left:8px;bottom:0;right:8px;height:6px;cursor:ns-resize}
+.rz-se{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize}
+.rz-w{top:8px;left:0;width:6px;bottom:8px;cursor:ew-resize}
+.rz-n{left:8px;top:0;right:8px;height:6px;cursor:ns-resize}
+.rz-ne{right:0;top:0;width:14px;height:14px;cursor:nesw-resize}
+.rz-nw{left:0;top:0;width:14px;height:14px;cursor:nwse-resize}
+.rz-sw{left:0;bottom:0;width:14px;height:14px;cursor:nesw-resize}
+
+/* layout modes */
+.app.settings .compact-body,.app.settings .compact-master,.app.settings #btnDockLabel,.app.settings .peek-btn{display:none !important}
+.app.settings .pages{display:block}
+.app.settings .tabbar{display:flex}
+.app.settings #btnCompact{display:inline-flex}
+.app.settings #btnSettings{display:none !important}
+.app.settings .topbar{flex-wrap:nowrap;height:52px;overflow:hidden}
+.app.settings .brand{flex:1 1 auto;min-width:72px}
+.app.settings .tabbar,.app.settings .winbtns,.app.settings .master-wrap{flex:none}
+.app.compact .brand-text .big,.app.compact .brand-text .small{white-space:nowrap;writing-mode:horizontal-tb}
+#btnCompact{display:none}
+.app.compact .tabbar,.app.compact .pages,.app.compact #btnMin,.app.compact #btnCompact,.app.compact #btnClose{display:none !important}
+.app.compact .compact-body{display:flex}
+.app.compact .topbar{height:auto;min-height:48px;padding:8px 8px 4px;flex-wrap:wrap;gap:6px;background:linear-gradient(180deg,rgba(217,166,46,.18),transparent)}
+.app.compact .brand .big{font-size:15px}
+.app.compact .master-wrap{order:3;width:100%;justify-content:space-between;padding:8px 12px}
+.app.compact #btnDockLabel{display:inline-flex}
+#btnDockLabel{display:none}
+.app.compact .rz{display:none !important}
+.app:not(.compact):not(.docked) .rz{display:block}
+.app.docked .rz{display:none !important}
+.app.docked .topbar{height:100%;padding:4px;justify-content:center}
+.app.docked .brand,.app.docked .tabbar,.app.docked .pages,.app.docked .master-wrap,.app.docked .winbtns,.app.docked .compact-body{display:none !important}
+.app.docked .peek-btn{display:flex;align-items:center;justify-content:center}
+.app.docked{cursor:ns-resize}
+</style>
+</head>
+<body>
+<div class="app compact" id="app">
+  <div class="rz rz-n" data-edge="n"></div>
+  <div class="rz rz-s" data-edge="s"></div>
+  <div class="rz rz-e" data-edge="e"></div>
+  <div class="rz rz-w" data-edge="w"></div>
+  <div class="rz rz-ne" data-edge="ne"></div>
+  <div class="rz rz-nw" data-edge="nw"></div>
+  <div class="rz rz-se" data-edge="se"></div>
+  <div class="rz rz-sw" data-edge="sw"></div>
+
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <div class="brand-text"><span class="small">星布谷地</span><span class="big" id="pageTitle">AutoPetit</span></div>
+    </div>
+    <div class="master-wrap" title="Ctrl+Alt+S 切换">
+      <span class="ml">总开关</span>
+      <span class="switch on" id="masterSwitch" data-key="MasterEnabled"></span>
+    </div>
+    <nav class="tabbar" id="tabbar">
+      <button class="tab active" data-page="viz" title="可视化"><svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button class="tab" data-page="auto" title="自动动作"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 11-12h-7l1-8z"/></svg></button>
+      <button class="tab" data-page="debug" title="调试"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
+      <button class="tab" data-page="shot" title="截图测试"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+    </nav>
+    <div class="winbtns">
+      <button class="winbtn gold" id="btnDockLabel" title="收纳到侧边"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>收纳</button>
+      <button class="winbtn" id="btnSettings" title="打开设置"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+      <button class="winbtn" id="btnCompact" title="返回小窗">小窗</button>
+      <button class="winbtn icon" id="btnMin" title="最小化"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button class="winbtn icon" id="btnClose" title="退出"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <button type="button" class="peek-btn" id="btnPeek" title="展开小窗" aria-label="展开小窗"><svg viewBox="0 0 24 24"><path d="M15 6 9 12l6 6"/></svg></button>
+  </header>
+
+  <div class="compact-body" id="compactBody">
+    <div class="act-scroll" id="actScroll"></div>
+  </div>
+
+  <main class="pages" id="pages">
+    <section class="page active" id="page-viz">
+      <div class="section">运行状态</div>
+      <div class="row"><span class="label">窗口状态</span><span class="value" id="f-status">正在查找…</span></div>
+      <div class="row"><span class="label">当前动作</span><span class="value" id="f-action">待命</span></div>
+      <div class="row"><span class="label">标题</span><span class="value" id="f-title">—</span></div>
+      <div class="row"><span class="label">进程 / 类名</span><span class="value" id="f-process">—</span></div>
+      <div class="row"><span class="label">尺寸 / 识别区</span><span class="value" id="f-size">—</span></div>
+      <div class="section">识别结果</div>
+      <div class="row detect mute" data-detect="bug"><span class="label">捕虫</span><span class="meter"><i id="m-bug"></i></span><span class="value" id="f-bug">—</span></div>
+      <div class="row detect mute" data-detect="fish"><span class="label">钓鱼</span><span class="meter"><i id="m-fish"></i></span><span class="value" id="f-fish">—</span></div>
+      <div class="row detect mute" data-detect="tide"><span class="label">赶海</span><span class="meter"><i id="m-tide"></i></span><span class="value" id="f-tide">—</span></div>
+      <div class="row detect mute" data-detect="hunger"><span class="label">饥饿</span><span class="meter"><i id="m-hunger"></i></span><span class="value" id="f-hunger">—</span></div>
+      <div class="row detect mute" data-detect="pickup"><span class="label">拾取</span><span class="meter"><i id="m-pickup"></i></span><span class="value" id="f-pickup">—</span></div>
+      <div class="tip">紧急停止：Ctrl+Alt+Q　总开关：Ctrl+Alt+S　未聚焦游戏时不会按键。</div>
+    </section>
+
+    <section class="page" id="page-auto">
+      <div class="section">自动动作</div>
+      <div id="featureList"></div>
+      <div class="section">按键时长</div>
+      <div class="row"><span class="label">单击保持</span><span class="num" id="n-ClickHoldMs">50</span><input class="slider" type="range" data-key="ClickHoldMs" min="1" max="500" value="50"></div>
+      <div class="row"><span class="label">钓鱼按住</span><span class="num" id="n-FishHoldMs">3.0s</span><input class="slider" type="range" data-key="FishHoldMs" min="100" max="10000" step="100" value="3000"></div>
+      <div class="row"><span class="label">F 短按时长</span><span class="num" id="n-FClickHoldMs">50</span><input class="slider" type="range" data-key="FClickHoldMs" min="10" max="500" value="50"></div>
+      <div class="row"><span class="label">识别拾取长按<span class="sub">仅拾取</span></span><span class="num" id="n-PickupFHoldMs">2.0s</span><input class="slider" type="range" data-key="PickupFHoldMs" min="50" max="8000" step="50" value="2000"></div>
+      <div class="row"><span class="label">F 松开间隔</span><span class="num" id="n-FReleaseMs">50</span><input class="slider" type="range" data-key="FReleaseMs" min="10" max="1000" value="50"></div>
+      <div class="row"><span class="label">Z 按住</span><span class="num" id="n-ZHoldMs">50</span><input class="slider" type="range" data-key="ZHoldMs" min="1" max="500" value="50"></div>
+    </section>
+
+    <section class="page" id="page-debug">
+      <div class="section">识别参数</div>
+      <div class="row"><span class="label">识别间隔<span class="hint" title="10–200 ms">?</span></span><span class="num" id="n-ScanIntervalMs">20</span><input class="slider" type="range" data-key="ScanIntervalMs" min="10" max="200" value="20"></div>
+      <div class="row"><span class="label">识别范围</span><span class="num" id="n-RegionPct">33%</span><input class="slider" type="range" data-key="RegionPct" min="15" max="100" value="33"></div>
+      <div class="row"><span class="label">显示识别框<span class="sub">金色</span></span><span class="switch" data-key="ShowOverlay"></span></div>
+      <div class="row"><span class="label">显示吃饭框<span class="sub">蓝色</span></span><span class="switch" data-key="ShowEatOverlay"></span></div>
+      <div class="section">相似度阈值</div>
+      <div class="row"><span class="label">捕虫</span><span class="num" id="n-BugMinRatio">96%</span><input class="slider" type="range" data-key="BugMinRatio" data-scale="pct" min="50" max="100" value="96"></div>
+      <div class="row"><span class="label">钓鱼</span><span class="num" id="n-FishMinRatio">94%</span><input class="slider" type="range" data-key="FishMinRatio" data-scale="pct" min="50" max="100" value="94"></div>
+      <div class="row"><span class="label">赶海</span><span class="num" id="n-TideMinRatio">96%</span><input class="slider" type="range" data-key="TideMinRatio" data-scale="pct" min="50" max="100" value="96"></div>
+      <div class="row"><span class="label">饥饿</span><span class="num" id="n-EatMinRatio">75%</span><input class="slider" type="range" data-key="EatMinRatio" data-scale="pct" min="30" max="100" value="75"></div>
+      <div class="row"><span class="label">拾取</span><span class="num" id="n-PickupMinRatio">70%</span><input class="slider" type="range" data-key="PickupMinRatio" data-scale="pct" min="50" max="100" value="70"></div>
+      <div class="section">吃饭框（客户区像素）</div>
+      <div class="row"><span class="label">X</span><input class="nbox" type="number" data-key="EatX" value="610"><span class="label">Y</span><input class="nbox" type="number" data-key="EatY" value="238"></div>
+      <div class="row"><span class="label">宽</span><input class="nbox" type="number" data-key="EatW" value="694"><span class="label">高</span><input class="nbox" type="number" data-key="EatH" value="72"></div>
+      <div class="row"><span class="label">吃饭检测间隔</span><span class="num" id="n-EatScanMs">0.5s</span><input class="slider" type="range" data-key="EatScanMs" min="100" max="3000" step="100" value="500"></div>
+      <div class="row"><span class="label">区域 Y 偏移</span><input class="nbox" type="number" data-key="RegionOffsetY" value="-70"></div>
+      <div class="tip">修改会自动保存。截图时窗口会自动隐藏。</div>
+    </section>
+
+    <section class="page" id="page-shot">
+      <div class="section">截图测试</div>
+      <div class="btn-row">
+        <button class="btn" data-cmd="capture">截取一张图</button>
+        <button class="btn ghost" data-cmd="openCaptures">打开截图文件夹</button>
+        <button class="btn ghost" data-cmd="refresh">刷新识别</button>
+      </div>
+      <div class="preview"><img id="shotImg" alt="截图"><span class="ph" id="shotPh">点击上方按钮截图</span></div>
+      <div class="row" style="margin-top:8px"><span class="label">路径</span><span class="value path" id="shot-path">尚未截图</span></div>
+      <div class="tip">仅用于调试截图与预览，不会移动鼠标。</div>
+    </section>
+  </main>
+</div>
+<script>
+/*
+ * FEATURES registry — add/remove compact + settings rows here.
+ * Pickup is a single unified feature (PickupEnabled + PickupTrigger + PickupPress).
+ */
+const FEATURES = [
+  { key:'AutoBug', type:'switch', label:'自动捕虫', short:'捕虫', sub:'认出后在鼠标位置单击' },
+  { key:'AutoTide', type:'switch', label:'自动赶海', short:'赶海', sub:'认出后在鼠标位置单击' },
+  { key:'AutoFish', type:'switch', label:'自动钓鱼', short:'钓鱼', sub:'认出后在鼠标位置按住左键' },
+  { key:'AutoEat', type:'switch', label:'自动吃饭', short:'吃饭', sub:'认出饥饿提示后按 Z' },
+  { key:'PickupEnabled', type:'pickup', label:'拾取', short:'拾取', sub:'统一的 F 键拾取' },
+];
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+function send(msg) {
+  try { if (window.chrome && chrome.webview) chrome.webview.postMessage(msg); } catch (e) {}
+}
+
+function renderFeatures() {
+  const host = $('#featureList');
+  const scroll = $('#actScroll');
+  host.innerHTML = '';
+  scroll.innerHTML = '';
+  for (const f of FEATURES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'act-btn';
+    btn.dataset.key = f.key;
+    btn.textContent = f.short || f.label;
+    btn.title = f.label + (f.sub ? ' — ' + f.sub : '');
+    scroll.appendChild(btn);
+
+    if (f.type === 'switch') {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<span class="label">${f.label}<span class="sub">${f.sub||''}</span></span><span class="switch" data-key="${f.key}"></span>`;
+      host.appendChild(row);
+    } else if (f.type === 'pickup') {
+      const row = document.createElement('div');
+      row.className = 'row stack';
+      row.innerHTML = `
+        <div class="line"><span class="label">${f.label}<span class="sub">${f.sub||''}</span></span><span class="switch" data-key="PickupEnabled"></span></div>
+        <div class="line"><span class="label">触发</span>
+          <div class="dd" data-key="PickupTrigger" data-value="recognize"><span class="dd-val">识别按</span><span class="dd-arrow"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+            <div class="dd-menu"><div data-opt="always">自动连按</div><div data-opt="recognize">识别按</div></div>
+          </div>
+        </div>
+        <div class="line"><span class="label">按法</span>
+          <div class="dd" data-key="PickupPress" data-value="click"><span class="dd-val">短按</span><span class="dd-arrow"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+            <div class="dd-menu"><div data-opt="click">短按</div><div data-opt="hold">长按</div></div>
+          </div>
+        </div>`;
+      host.appendChild(row);
+    }
+  }
+}
+
+const titles = { viz:'可视化', auto:'自动动作', debug:'调试', shot:'截图测试' };
+$$('.tab').forEach(t => t.addEventListener('click', () => {
+  $$('.tab').forEach(x => x.classList.remove('active'));
+  $$('.page').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  $('#page-' + t.dataset.page).classList.add('active');
+  if (!$('#app').classList.contains('compact'))
+    $('#pageTitle').textContent = titles[t.dataset.page];
+  $('#pages').scrollTop = 0;
+  send('cmd|tab|' + t.dataset.page);
+}));
+
+let peekDown = null;
+function isDragTarget(el) {
+  if (!el) return false;
+  const app = $('#app');
+  if (app.classList.contains('docked')) return true;
+  if (el.closest('.tab,.winbtn,.switch,.master-wrap,.act-btn,.act-scroll,.dd,.slider,.nbox,.btn,.rz')) return false;
+  return !!(el.closest('.brand') || el === $('#topbar') || el.closest('#topbar'));
+}
+$('#topbar').addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  if (!isDragTarget(e.target)) return;
+  e.preventDefault();
+  if ($('#app').classList.contains('docked')) peekDown = { x: e.screenX, y: e.screenY };
+  send('cmd|drag');
+});
+$$('.rz').forEach(el => el.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  if ($('#app').classList.contains('compact') || $('#app').classList.contains('docked')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  send('cmd|resize|' + el.dataset.edge);
+}));
+
+$('#btnMin').onclick = () => send('cmd|min');
+$('#btnClose').onclick = () => send('cmd|close');
+$('#btnDockLabel').onclick = () => send('cmd|dock');
+$('#btnSettings').onclick = () => send('cmd|settings');
+$('#btnCompact').onclick = () => send('cmd|compact');
+$('#btnPeek').addEventListener('click', e => {
+  if (peekDown && (Math.abs(e.screenX - peekDown.x) > 4 || Math.abs(e.screenY - peekDown.y) > 4)) {
+    peekDown = null; return;
+  }
+  peekDown = null;
+  send('cmd|undock');
+});
+
+document.addEventListener('click', e => {
+  const act = e.target.closest('.act-btn');
+  if (act && act.dataset.key) {
+    act.classList.toggle('on');
+    const on = act.classList.contains('on');
+    send('set|' + act.dataset.key + '|' + (on ? '1' : '0'));
+    $$('.switch[data-key="' + act.dataset.key + '"]').forEach(sw => sw.classList.toggle('on', on));
+    return;
+  }
+  const sw = e.target.closest('.switch');
+  if (sw && sw.dataset.key) {
+    sw.classList.toggle('on');
+    const on = sw.classList.contains('on');
+    send('set|' + sw.dataset.key + '|' + (on ? '1' : '0'));
+    $$('.act-btn[data-key="' + sw.dataset.key + '"]').forEach(b => b.classList.toggle('on', on));
+    return;
+  }
+  const opt = e.target.closest('.dd-menu div');
+  if (opt) {
+    const dd = opt.closest('.dd');
+    dd.dataset.value = opt.dataset.opt;
+    dd.querySelector('.dd-val').textContent = opt.textContent;
+    dd.classList.remove('open');
+    send('set|' + dd.dataset.key + '|' + opt.dataset.opt);
+    return;
+  }
+  const dd = e.target.closest('.dd');
+  $$('.dd').forEach(x => { if (x !== dd) x.classList.remove('open'); });
+  if (dd) dd.classList.toggle('open');
+});
+
+function paintSlider(el) {
+  const p = (el.value - el.min) / (el.max - el.min) * 100;
+  el.style.background = 'linear-gradient(to right, var(--gold) 0%, var(--gold) ' + p + '%, var(--track) ' + p + '%, var(--track) 100%)';
+  const out = $('#n-' + el.dataset.key);
+  if (out) out.textContent = formatNum(el.dataset.key, Number(el.value));
+}
+function formatNum(key, v) {
+  if (key === 'FishHoldMs' || key === 'FHoldMs' || key === 'PickupFHoldMs' || key === 'EatScanMs') return (v / 1000).toFixed(1) + 's';
+  if (key === 'RegionPct' || key.endsWith('MinRatio')) return v + '%';
+  return String(v);
+}
+function bindControls() {
+  $$('.slider').forEach(el => {
+    paintSlider(el);
+    el.addEventListener('input', () => {
+      paintSlider(el);
+      let v = el.value;
+      if (el.dataset.scale === 'pct') v = (Number(v) / 100).toFixed(2);
+      send('set|' + el.dataset.key + '|' + v);
+    });
+  });
+  $$('.nbox').forEach(el => el.addEventListener('change', () => send('set|' + el.dataset.key + '|' + el.value)));
+  $$('[data-cmd]').forEach(el => el.addEventListener('click', () => send('cmd|' + el.dataset.cmd)));
+}
+
+function applyConfig(v) {
+  for (const [k, val] of Object.entries(v)) {
+    if (k === 'RegionPct') {
+      const el = $('[data-key="RegionPct"]');
+      if (el) { el.value = val; paintSlider(el); }
+      continue;
+    }
+    const on = !!Number(val) || val === true || val === '1';
+    const switches = $$('.switch[data-key="' + k + '"]');
+    const acts = $$('.act-btn[data-key="' + k + '"]');
+    if (switches.length || acts.length) {
+      switches.forEach(el => el.classList.toggle('on', on));
+      acts.forEach(el => el.classList.toggle('on', on));
+      continue;
+    }
+    const el = $('.slider[data-key="' + k + '"], .dd[data-key="' + k + '"], .nbox[data-key="' + k + '"]');
+    if (!el) continue;
+    if (el.classList.contains('slider')) {
+      if (el.dataset.scale === 'pct') el.value = Math.round(Number(val) * 100);
+      else el.value = val;
+      paintSlider(el);
+    } else if (el.classList.contains('dd')) {
+      el.dataset.value = String(val);
+      const o = el.querySelector('[data-opt="' + val + '"]');
+      el.querySelector('.dd-val').textContent = o ? o.textContent : val;
+    } else el.value = val;
+  }
+  $$('.slider').forEach(paintSlider);
+}
+
+function applyFields(f) {
+  const tones = { good:'good', warn:'warn', mute:'mute', normal:'mute' };
+  for (const [name, d] of Object.entries(f)) {
+    const el = $('#f-' + name);
+    if (el) el.textContent = (d && d.text != null) ? d.text : d;
+    const row = document.querySelector('[data-detect="' + name + '"]');
+    if (row && d && typeof d === 'object') {
+      row.className = 'row detect ' + (tones[d.tone] || 'mute');
+      const m = row.querySelector('.meter i');
+      if (m && d.pct != null) m.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+    }
+  }
+}
+
+function applyLayout(mode) {
+  const app = $('#app');
+  app.classList.remove('compact', 'settings', 'docked');
+  if (mode === 'docked') app.classList.add('docked');
+  else if (mode === 'settings') {
+    app.classList.add('settings');
+    const t = document.querySelector('.tab.active');
+    $('#pageTitle').textContent = t ? (titles[t.dataset.page] || '设置') : '设置';
+  } else {
+    app.classList.add('compact');
+    $('#pageTitle').textContent = 'AutoPetit';
+  }
+}
+
+window.chrome?.webview?.addEventListener('message', e => {
+  let d = e.data;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
+  if (!d || !d.cmd) return;
+  if (d.cmd === 'config') applyConfig(d.v || {});
+  else if (d.cmd === 'fields') applyFields(d.f || {});
+  else if (d.cmd === 'layout') applyLayout(d.mode || 'compact');
+  else if (d.cmd === 'preview') {
+    const src = d.path + (d.path.includes('?') ? '&' : '?') + 't=' + Date.now();
+    const img = $('#shotImg');
+    img.src = src; img.classList.add('show');
+    $('#shotPh').style.display = 'none';
+    $('#shot-path').textContent = d.path;
+  } else if (d.cmd === 'tab') {
+    const t = document.querySelector('.tab[data-page="' + d.page + '"]');
+    if (t) t.click();
+  }
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  renderFeatures();
+  bindControls();
+  send('ready|');
+});
+</script>
+</body>
+</html>
