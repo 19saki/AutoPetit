@@ -9,6 +9,7 @@ class AppConfig {
     static ScanIntervalMs := 20
     static AutoBug := true
     static AutoTide := true
+    static AutoBugTide := true  ; 合并捕虫/赶海
     static AutoFish := true
     static FishHoldMs := 3000
     static ClickHoldMs := 50
@@ -19,7 +20,10 @@ class AppConfig {
     static PickupFHoldMs := 2000
     static FReleaseMs := 50
     static AutoEat := true
+    static AutoSkipStory := false  ; 自动过剧情：定时空格
+    static StorySpaceMs := 5000
     static EatScanMs := 500
+    static EatZCooldownMs := 4000  ; 识别触发按 Z 后冷却
     static EatMinRatio := 0.75
     static BugMinRatio := 0.96
     static FishMinRatio := 0.94
@@ -39,6 +43,36 @@ class AppConfig {
     static PickupEnabled := false
     static PickupTrigger := "recognize"  ; always | recognize
     static PickupPress := "click"        ; click | hold
+    ; 长按拾取前空等（仅 hold），防识别帧切到按下太快
+    static PickupPreHoldMs := 20
+    ; 鱼竿徽章呼吸色（右下角圆内随机采样）
+    static FishRodSamples := 24
+    static FishRodDepthsNeeded := 2
+    static FishRodHistory := 10
+    static FishRodMissClear := 4
+    ; 钓鱼图标 Y 抖动
+    ; 色块更新：钓鱼识别区内目标色至少 n 种
+    static FishColorNeedN := 2
+    static FishColorSimilarity := 85
+    static BugTideColorNeedN := 3
+    static BugTideColorSimilarity := 85
+    static FishRegionHScale := 1.60
+    static FishRegionExtraDown := 90
+    static FishRodMinRatio := 0.72
+    static FishUserClickGuardMs := 2000
+    static FishAbortMovePx := 8
+    ; 钓鱼动作：起竿观察 + 鱼线色块拉扯
+    static FishObserveMs := 1500
+    static FishLineSimilarity := 88
+    static FishLineScanMs := 4
+    static FishLineMinLen := 12
+    static FishLineMissTol := 8
+    static FishLineYellowHoldMs := 200
+    static FishLineYellowReleaseMs := 700
+    ; 旧键保留读写兼容，不再驱动逻辑
+    static FishReleaseMs := 900
+    static FishLoopCount := 3
+    static FishTimingSeq := []
     ; UI sizes — compact is the default in-game window
     static UiMode := "compact"  ; compact | settings | docked
     static CompactFixedW := 160
@@ -79,6 +113,13 @@ class AppConfig {
             this.EatH := Integer(Number(IniRead(this.Path, "Search", "EatH", "72")))
             this.AutoBug := (IniRead(this.Path, "Action", "AutoBug", "1") = "1")
             this.AutoTide := (IniRead(this.Path, "Action", "AutoTide", "1") = "1")
+            rawBT := IniRead(this.Path, "Action", "AutoBugTide", "")
+            if (rawBT = "" || rawBT = "ERROR")
+                this.AutoBugTide := this.AutoBug || this.AutoTide
+            else
+                this.AutoBugTide := (rawBT = "1")
+            this.AutoBug := this.AutoBugTide
+            this.AutoTide := this.AutoBugTide
             this.AutoFish := (IniRead(this.Path, "Action", "AutoFish", "1") = "1")
             this.FishHoldMs := Max(100, Integer(Number(IniRead(this.Path, "Action", "FishHoldMs", "3000"))))
             this.ClickHoldMs := Max(1, Integer(Number(IniRead(this.Path, "Action", "ClickHoldMs", "50"))))
@@ -94,7 +135,10 @@ class AppConfig {
                 this.PickupFHoldMs := Max(1, Integer(Number(rawPickHold)))
             this.FReleaseMs := Max(1, Integer(Number(IniRead(this.Path, "Action", "FReleaseMs", "50"))))
             this.AutoEat := (IniRead(this.Path, "Action", "AutoEat", "1") = "1")
+            this.AutoSkipStory := (IniRead(this.Path, "Action", "AutoSkipStory", "0") = "1")
+            this.StorySpaceMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "StorySpaceMs", "5000"))), 500, 60000)
             this.EatScanMs := Max(100, Integer(Number(IniRead(this.Path, "Action", "EatScanMs", "500"))))
+            this.EatZCooldownMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "EatZCooldownMs", "4000"))), 500, 30000)
             this.EatMinRatio := this.ClampEatRatio(Number(IniRead(this.Path, "Action", "EatMinRatio", "0.75")))
             this.BugMinRatio := this.ClampIconRatio(Number(IniRead(this.Path, "Action", "BugMinRatio", "0.96")), 0.96)
             this.FishMinRatio := this.ClampIconRatio(Number(IniRead(this.Path, "Action", "FishMinRatio", "0.94")), 0.94)
@@ -106,6 +150,33 @@ class AppConfig {
             this.ZHoldMs := Max(1, Integer(Number(IniRead(this.Path, "Action", "ZHoldMs", "50"))))
             this.MasterEnabled := (IniRead(this.Path, "Action", "MasterEnabled", "1") = "1")
             this.ActionCooldownMs := Max(0, Integer(Number(IniRead(this.Path, "Action", "ActionCooldownMs", "250"))))
+            this.PickupPreHoldMs := this.ClampPreHoldMs(Integer(Number(IniRead(this.Path, "Action", "PickupPreHoldMs", "20"))))
+            this.FishRodSamples := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodSamples", "24"))), 8, 64)
+            this.FishRodDepthsNeeded := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodDepthsNeeded", "2"))), 2, 5)
+            this.FishRodHistory := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodHistory", "10"))), 3, 30)
+            this.FishRodMissClear := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodMissClear", "4"))), 1, 20)
+            this.FishColorNeedN := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishColorNeedN", "2"))), 1, 3)
+            this.FishColorSimilarity := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishColorSimilarity", "85"))), 50, 100)
+            this.BugTideColorNeedN := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "BugTideColorNeedN", "3"))), 1, 3)
+            this.BugTideColorSimilarity := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "BugTideColorSimilarity", "85"))), 50, 100)
+            this.FishRegionHScale := this.ClampFloat(Number(IniRead(this.Path, "Action", "FishRegionHScale", "1.60")), 1.0, 2.5)
+            this.FishRegionExtraDown := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRegionExtraDown", "90"))), 0, 300)
+            this.FishRodMinRatio := this.ClampIconRatio(Number(IniRead(this.Path, "Action", "FishRodMinRatio", "0.72")), 0.72)
+            this.FishUserClickGuardMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishUserClickGuardMs", "2000"))), 0, 10000)
+            this.FishAbortMovePx := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishAbortMovePx", "8"))), 2, 40)
+            rawRel := IniRead(this.Path, "Action", "FishReleaseMs", "")
+            if (rawRel = "" || rawRel = "ERROR")
+                rawRel := IniRead(this.Path, "Action", "FishBigReleaseMs", "900")
+            this.FishReleaseMs := this.ClampInt(Integer(Number(rawRel)), 100, 15000)
+            this.FishLoopCount := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishLoopCount", "3"))), 0, 20)
+            this.FishObserveMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishObserveMs", "1500"))), 300, 5000)
+            this.FishLineSimilarity := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishLineSimilarity", "88"))), 50, 100)
+            this.FishLineScanMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishLineScanMs", "4"))), 1, 50)
+            this.FishLineMinLen := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishLineMinLen", "12"))), 6, 40)
+            this.FishLineMissTol := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishLineMissTol", "8"))), 2, 30)
+            this.FishLineYellowHoldMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishLineYellowHoldMs", "200"))), 0, 2000)
+            this.FishLineYellowReleaseMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishLineYellowReleaseMs", "700"))), 0, 3000)
+            this.FishTimingSeq := []
             this.MigratePickupUnified()
             this.LoadUiGeometry()
         } else {
@@ -120,6 +191,7 @@ class AppConfig {
             this.EatH := 72
             this.AutoBug := true
             this.AutoTide := true
+            this.AutoBugTide := true
             this.AutoFish := true
             this.FishHoldMs := 3000
             this.ClickHoldMs := 50
@@ -130,7 +202,10 @@ class AppConfig {
             this.PickupFHoldMs := 2000
             this.FReleaseMs := 50
             this.AutoEat := true
+            this.AutoSkipStory := false
+            this.StorySpaceMs := 5000
             this.EatScanMs := 500
+            this.EatZCooldownMs := 4000
             this.EatMinRatio := 0.75
             this.BugMinRatio := 0.96
             this.FishMinRatio := 0.94
@@ -144,6 +219,30 @@ class AppConfig {
             this.PickupEnabled := false
             this.PickupTrigger := "recognize"
             this.PickupPress := "click"
+            this.PickupPreHoldMs := 20
+            this.FishRodSamples := 24
+            this.FishRodDepthsNeeded := 2
+            this.FishRodHistory := 10
+            this.FishRodMissClear := 4
+            this.FishColorNeedN := 2
+            this.FishColorSimilarity := 85
+            this.BugTideColorNeedN := 3
+            this.BugTideColorSimilarity := 85
+            this.FishRegionHScale := 1.60
+            this.FishRegionExtraDown := 90
+            this.FishRodMinRatio := 0.72
+            this.FishUserClickGuardMs := 2000
+            this.FishAbortMovePx := 8
+            this.FishReleaseMs := 900
+            this.FishLoopCount := 3
+            this.FishObserveMs := 1500
+            this.FishLineSimilarity := 88
+            this.FishLineScanMs := 4
+            this.FishLineMinLen := 12
+            this.FishLineMissTol := 8
+            this.FishLineYellowHoldMs := 200
+            this.FishLineYellowReleaseMs := 700
+            this.FishTimingSeq := []
             this.UiMode := "compact"
             this.UiCompactW := 160
             this.UiCompactH := 500
@@ -239,6 +338,7 @@ class AppConfig {
         this.UiSidebarY := this.UiCompactY
     }
 
+
     static ClampSize(v, minV, maxV, fallback) {
         v := Integer(v)
         if v < minV || v > maxV
@@ -275,13 +375,40 @@ class AppConfig {
             return 200
         return ms
     }
+    static ClampPreHoldMs(ms) {
+        ms := Integer(ms)
+        if ms < 0
+            return 0
+        if ms > 200
+            return 200
+        return ms
+    }
+    static ClampInt(v, lo, hi) {
+        v := Integer(v)
+        if v < lo
+            return lo
+        if v > hi
+            return hi
+        return v
+    }
+    static ClampFloat(v, lo, hi) {
+        v := Number(v)
+        if v < lo
+            return lo
+        if v > hi
+            return hi
+        return v
+    }
     static SetAutoBug(on, save := true) {
-        this.AutoBug := !!on
-        if save
-            this.Save()
+        this.SetAutoBugTide(on, save)
     }
     static SetAutoTide(on, save := true) {
-        this.AutoTide := !!on
+        this.SetAutoBugTide(on, save)
+    }
+    static SetAutoBugTide(on, save := true) {
+        this.AutoBugTide := !!on
+        this.AutoBug := this.AutoBugTide
+        this.AutoTide := this.AutoBugTide
         if save
             this.Save()
     }
@@ -292,6 +419,11 @@ class AppConfig {
     }
     static SetAutoEat(on, save := true) {
         this.AutoEat := !!on
+        if save
+            this.Save()
+    }
+    static SetAutoSkipStory(on, save := true) {
+        this.AutoSkipStory := !!on
         if save
             this.Save()
     }
@@ -385,6 +517,8 @@ class AppConfig {
     static Apply() {
         IconSearch.RegionRatio := this.RegionRatio
         IconSearch.RegionOffsetY := this.RegionOffsetY
+        IconSearch.FishRegionHScale := this.FishRegionHScale
+        IconSearch.FishRegionExtraDown := this.FishRegionExtraDown
         IconSearch.BugMinRatio := this.BugMinRatio
         IconSearch.FishMinRatio := this.FishMinRatio
         IconSearch.TideMinRatio := this.TideMinRatio
@@ -419,6 +553,9 @@ class AppConfig {
         IniWrite(this.EatY, this.Path, "Search", "EatY")
         IniWrite(this.EatW, this.Path, "Search", "EatW")
         IniWrite(this.EatH, this.Path, "Search", "EatH")
+        this.AutoBug := this.AutoBugTide
+        this.AutoTide := this.AutoBugTide
+        IniWrite(this.AutoBugTide ? "1" : "0", this.Path, "Action", "AutoBugTide")
         IniWrite(this.AutoBug ? "1" : "0", this.Path, "Action", "AutoBug")
         IniWrite(this.AutoTide ? "1" : "0", this.Path, "Action", "AutoTide")
         IniWrite(this.AutoFish ? "1" : "0", this.Path, "Action", "AutoFish")
@@ -431,7 +568,10 @@ class AppConfig {
         IniWrite(this.PickupFHoldMs, this.Path, "Action", "PickupFHoldMs")
         IniWrite(this.FReleaseMs, this.Path, "Action", "FReleaseMs")
         IniWrite(this.AutoEat ? "1" : "0", this.Path, "Action", "AutoEat")
+        IniWrite(this.AutoSkipStory ? "1" : "0", this.Path, "Action", "AutoSkipStory")
+        IniWrite(this.StorySpaceMs, this.Path, "Action", "StorySpaceMs")
         IniWrite(this.EatScanMs, this.Path, "Action", "EatScanMs")
+        IniWrite(this.EatZCooldownMs, this.Path, "Action", "EatZCooldownMs")
         IniWrite(Format("{:.2f}", this.EatMinRatio), this.Path, "Action", "EatMinRatio")
         IniWrite(Format("{:.2f}", this.BugMinRatio), this.Path, "Action", "BugMinRatio")
         IniWrite(Format("{:.2f}", this.FishMinRatio), this.Path, "Action", "FishMinRatio")
@@ -441,6 +581,29 @@ class AppConfig {
         IniWrite(this.PickupEnabled ? "1" : "0", this.Path, "Action", "PickupEnabled")
         IniWrite(this.PickupTrigger, this.Path, "Action", "PickupTrigger")
         IniWrite(this.PickupPress, this.Path, "Action", "PickupPress")
+        IniWrite(this.PickupPreHoldMs, this.Path, "Action", "PickupPreHoldMs")
+        IniWrite(this.FishRodSamples, this.Path, "Action", "FishRodSamples")
+        IniWrite(this.FishRodDepthsNeeded, this.Path, "Action", "FishRodDepthsNeeded")
+        IniWrite(this.FishRodHistory, this.Path, "Action", "FishRodHistory")
+        IniWrite(this.FishRodMissClear, this.Path, "Action", "FishRodMissClear")
+        IniWrite(Format("{:.2f}", this.FishRegionHScale), this.Path, "Action", "FishRegionHScale")
+        IniWrite(this.FishRegionExtraDown, this.Path, "Action", "FishRegionExtraDown")
+        IniWrite(Format("{:.2f}", this.FishRodMinRatio), this.Path, "Action", "FishRodMinRatio")
+        IniWrite(this.FishColorNeedN, this.Path, "Action", "FishColorNeedN")
+        IniWrite(this.FishColorSimilarity, this.Path, "Action", "FishColorSimilarity")
+        IniWrite(this.BugTideColorNeedN, this.Path, "Action", "BugTideColorNeedN")
+        IniWrite(this.BugTideColorSimilarity, this.Path, "Action", "BugTideColorSimilarity")
+        IniWrite(this.FishUserClickGuardMs, this.Path, "Action", "FishUserClickGuardMs")
+        IniWrite(this.FishAbortMovePx, this.Path, "Action", "FishAbortMovePx")
+        IniWrite(this.FishObserveMs, this.Path, "Action", "FishObserveMs")
+        IniWrite(this.FishLineSimilarity, this.Path, "Action", "FishLineSimilarity")
+        IniWrite(this.FishLineScanMs, this.Path, "Action", "FishLineScanMs")
+        IniWrite(this.FishLineMinLen, this.Path, "Action", "FishLineMinLen")
+        IniWrite(this.FishLineMissTol, this.Path, "Action", "FishLineMissTol")
+        IniWrite(this.FishLineYellowHoldMs, this.Path, "Action", "FishLineYellowHoldMs")
+        IniWrite(this.FishLineYellowReleaseMs, this.Path, "Action", "FishLineYellowReleaseMs")
+        IniWrite(this.FishReleaseMs, this.Path, "Action", "FishReleaseMs")
+        IniWrite(this.FishLoopCount, this.Path, "Action", "FishLoopCount")
         IniWrite(Format("{:.2f}", this.PickupMinRatio), this.Path, "Action", "PickupMinRatio")
         IniWrite(this.ZHoldMs, this.Path, "Action", "ZHoldMs")
         IniWrite(this.MasterEnabled ? "1" : "0", this.Path, "Action", "MasterEnabled")
@@ -471,10 +634,13 @@ class AppConfig {
     static SetFromUi(key, value) {
         switch key {
             case "MasterEnabled": this.SetMasterEnabled(value = "1" || value = 1 || value = "true")
-            case "AutoBug": this.SetAutoBug(value = "1" || value = 1)
-            case "AutoTide": this.SetAutoTide(value = "1" || value = 1)
+            case "AutoBug": this.SetAutoBugTide(value = "1" || value = 1)
+            case "AutoTide": this.SetAutoBugTide(value = "1" || value = 1)
+            case "AutoBugTide": this.SetAutoBugTide(value = "1" || value = 1)
             case "AutoFish": this.SetAutoFish(value = "1" || value = 1)
             case "AutoEat": this.SetAutoEat(value = "1" || value = 1)
+            case "AutoSkipStory": this.SetAutoSkipStory(value = "1" || value = 1)
+            case "StorySpaceMs": this.StorySpaceMs := this.ClampInt(Integer(Number(value)), 500, 60000), this.Save()
             case "PickupEnabled": this.SetPickupEnabled(value = "1" || value = 1)
             case "PickupTrigger": this.SetPickupTrigger(value)
             case "PickupPress": this.SetPickupPress(value)
@@ -489,9 +655,26 @@ class AppConfig {
             case "RegionOffsetY": this.RegionOffsetY := Integer(Number(value)), this.Apply(), this.Save()
             case "ClickHoldMs": this.ClickHoldMs := Max(1, Integer(Number(value))), this.Save()
             case "FishHoldMs": this.FishHoldMs := Max(100, Integer(Number(value))), this.Save()
+            case "FishLineSimilarity": this.FishLineSimilarity := this.ClampInt(Integer(Number(value)), 50, 100), this.Save()
+            case "FishLineScanMs": this.FishLineScanMs := this.ClampInt(Integer(Number(value)), 1, 50), this.Save()
+            case "EatZCooldownMs": this.EatZCooldownMs := this.ClampInt(Integer(Number(value)), 500, 30000), this.Save()
             case "FClickHoldMs": this.FClickHoldMs := Max(1, Integer(Number(value))), this.Save()
             case "FHoldMs": this.FHoldMs := Max(1, Integer(Number(value))), this.Save()
             case "PickupFHoldMs": this.PickupFHoldMs := Max(1, Integer(Number(value))), this.Save()
+            case "PickupPreHoldMs": this.PickupPreHoldMs := this.ClampPreHoldMs(Integer(Number(value))), this.Save()
+            case "FishRodSamples": this.FishRodSamples := this.ClampInt(Integer(Number(value)), 8, 64), this.Save()
+            case "FishRodDepthsNeeded": this.FishRodDepthsNeeded := this.ClampInt(Integer(Number(value)), 2, 5), this.Save()
+            case "FishRodHistory": this.FishRodHistory := this.ClampInt(Integer(Number(value)), 3, 30), this.Save()
+            case "FishUserClickGuardMs": this.FishUserClickGuardMs := this.ClampInt(Integer(Number(value)), 0, 10000), this.Save()
+            case "FishAbortMovePx": this.FishAbortMovePx := this.ClampInt(Integer(Number(value)), 2, 40), this.Save()
+            case "FishReleaseMs": this.FishReleaseMs := this.ClampInt(Integer(Number(value)), 100, 5000), this.Save()
+            case "FishLoopCount": this.FishLoopCount := this.ClampInt(Integer(Number(value)), 0, 20), this.Save()
+            case "FishRegionExtraDown": this.FishRegionExtraDown := this.ClampInt(Integer(Number(value)), 0, 300), this.Apply(), this.Save()
+            case "FishRodMinRatio": this.FishRodMinRatio := this.ClampIconRatio(Number(value), 0.72), this.Save()
+            case "FishColorNeedN": this.FishColorNeedN := this.ClampInt(Integer(Number(value)), 1, 3), this.Save()
+            case "FishColorSimilarity": this.FishColorSimilarity := this.ClampInt(Integer(Number(value)), 50, 100), this.Save()
+            case "BugTideColorNeedN": this.BugTideColorNeedN := this.ClampInt(Integer(Number(value)), 1, 3), this.Save()
+            case "BugTideColorSimilarity": this.BugTideColorSimilarity := this.ClampInt(Integer(Number(value)), 50, 100), this.Save()
             case "FReleaseMs": this.FReleaseMs := Max(1, Integer(Number(value))), this.Save()
             case "ZHoldMs": this.ZHoldMs := Max(1, Integer(Number(value))), this.Save()
             case "EatScanMs": this.EatScanMs := Max(100, Integer(Number(value))), this.Save()
@@ -519,10 +702,13 @@ class AppConfig {
     static ToUiConfig() {
         return {
             MasterEnabled: this.MasterEnabled ? 1 : 0,
-            AutoBug: this.AutoBug ? 1 : 0,
-            AutoTide: this.AutoTide ? 1 : 0,
+            AutoBug: this.AutoBugTide ? 1 : 0,
+            AutoTide: this.AutoBugTide ? 1 : 0,
+            AutoBugTide: this.AutoBugTide ? 1 : 0,
             AutoFish: this.AutoFish ? 1 : 0,
             AutoEat: this.AutoEat ? 1 : 0,
+            AutoSkipStory: this.AutoSkipStory ? 1 : 0,
+            StorySpaceMs: this.StorySpaceMs,
             PickupEnabled: this.PickupEnabled ? 1 : 0,
             PickupTrigger: this.PickupTrigger,
             PickupPress: this.PickupPress,
@@ -533,9 +719,26 @@ class AppConfig {
             RegionOffsetY: this.RegionOffsetY,
             ClickHoldMs: this.ClickHoldMs,
             FishHoldMs: this.FishHoldMs,
+            FishLineSimilarity: this.FishLineSimilarity,
+            FishLineScanMs: this.FishLineScanMs,
+            EatZCooldownMs: this.EatZCooldownMs,
             FClickHoldMs: this.FClickHoldMs,
             FHoldMs: this.FHoldMs,
             PickupFHoldMs: this.PickupFHoldMs,
+            PickupPreHoldMs: this.PickupPreHoldMs,
+            FishRodSamples: this.FishRodSamples,
+            FishRodDepthsNeeded: this.FishRodDepthsNeeded,
+            FishRodHistory: this.FishRodHistory,
+            FishUserClickGuardMs: this.FishUserClickGuardMs,
+            FishAbortMovePx: this.FishAbortMovePx,
+            FishReleaseMs: this.FishReleaseMs,
+            FishLoopCount: this.FishLoopCount,
+            FishRegionExtraDown: this.FishRegionExtraDown,
+            FishRodMinRatio: this.FishRodMinRatio,
+            FishColorNeedN: this.FishColorNeedN,
+            FishColorSimilarity: this.FishColorSimilarity,
+            BugTideColorNeedN: this.BugTideColorNeedN,
+            BugTideColorSimilarity: this.BugTideColorSimilarity,
             FReleaseMs: this.FReleaseMs,
             ZHoldMs: this.ZHoldMs,
             EatScanMs: this.EatScanMs,

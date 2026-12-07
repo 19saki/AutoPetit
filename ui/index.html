@@ -54,7 +54,16 @@ body{
 .row .sub{font-size:11px;color:var(--ink-2);font-weight:500;margin-left:4px}
 .row .value{font-size:12px;color:var(--ink-2);font-weight:600;text-align:right;white-space:nowrap;max-width:58%}
 .row.stack{flex-direction:column;align-items:stretch;padding:10px 12px;gap:8px}
+
 .row.stack .line{display:flex;align-items:center;gap:10px}
+.fish-block{align-items:stretch}
+.fish-block .fish-head{padding:2px 0 4px;border-bottom:1px solid rgba(80,65,35,.12);margin-bottom:2px}
+.fish-block .fish-head .label{font-size:14px;font-weight:800}
+.fish-block .fish-head .value{font-size:12px;font-weight:700;max-width:none}
+.fish-block .line.detect{min-height:30px;padding:2px 0;border-radius:0;background:transparent;box-shadow:none;margin:0}
+.fish-block .line .label{flex:0 0 auto;min-width:52px;max-width:68px;font-size:12px}
+.fish-block .line .value{flex:1;min-width:0;max-width:none;font-size:11px;text-align:right}
+.fish-block .meter{width:36px}
 .hint{width:16px;height:16px;border-radius:50%;background:var(--pill);color:var(--white);font-size:10px;font-weight:800;display:grid;place-items:center;flex:none;cursor:help}
 .switch{width:52px;height:27px;border-radius:99px;background:var(--track);position:relative;cursor:pointer;flex:none;transition:background .18s}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#F4EED6;box-shadow:0 1px 3px rgba(70,55,25,.25);transition:left .18s,background .18s}
@@ -71,6 +80,11 @@ body{
 .dd-menu div{padding:7px 10px;border-radius:8px;font-size:12px;font-weight:600}
 .dd-menu div:hover{background:var(--gold);color:var(--pill)}
 .nbox{width:58px;height:30px;border:0;border-radius:10px;background:var(--row-2);color:var(--ink);font-family:inherit;font-size:12px;font-weight:700;text-align:center;outline:none}
+.seq-btn{width:30px;height:30px;padding:0;border-radius:10px;flex:none;line-height:1}
+.seq-del{width:28px;height:28px;padding:0;border:0;border-radius:9px;background:var(--row-3);color:var(--ink);font-family:inherit;font-weight:800;cursor:pointer;flex:none}
+.seq-del:hover{background:var(--red);color:#fff}
+.seq-tag{flex:0 0 52px;font-size:12px;font-weight:800;color:var(--ink-2)}
+.seq-sec{width:72px}
 .nbox:focus{box-shadow:0 0 0 2px var(--gold)}
 .btn{border:0;border-radius:12px;background:var(--gold);color:var(--pill);font-family:inherit;font-size:12px;font-weight:800;padding:9px 14px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 2px rgba(90,70,30,.15)}
 .btn.ghost{background:var(--row-2);color:var(--ink)}
@@ -99,6 +113,9 @@ body{
   transition:background .15s,color .15s,transform .1s;
 }
 .act-btn.on{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:var(--pill);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 6px rgba(120,85,20,.22)}
+.act-btn{flex-direction:column;gap:2px;line-height:1.15;padding:10px 8px}
+.act-btn .act-short{font-size:13px;font-weight:800}
+.act-btn .act-hk{font-size:10px;font-weight:700;opacity:.75}
 .act-btn:hover{transform:translateY(-1px)}
 .peek-btn{display:none;width:100%;height:100%;border:0;border-radius:10px;background:linear-gradient(180deg,var(--gold-2),var(--gold));color:var(--pill);cursor:pointer;padding:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 3px rgba(80,60,20,.25)}
 .peek-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
@@ -130,6 +147,13 @@ body{
 .app.compact .master-wrap{order:3;width:100%;justify-content:space-between;padding:8px 12px}
 .app.compact #btnDockLabel{display:inline-flex}
 #btnDockLabel{display:none}
+
+.compact-fish{flex:none}
+.app.compact .fish-block{padding:8px 8px 6px;margin:0;gap:4px}
+.app.compact .fish-block .fish-head .label{font-size:13px}
+.app.compact .fish-block .line .label{min-width:42px;max-width:46px;font-size:11px}
+.app.compact .fish-block .line .value{font-size:10px}
+.app.compact .fish-block .meter{width:28px;height:6px}
 .app.compact .rz{display:none !important}
 .app:not(.compact):not(.docked) .rz{display:block}
 .app.docked .rz{display:none !important}
@@ -152,7 +176,7 @@ body{
 
   <header class="topbar" id="topbar">
     <div class="brand">
-      <div class="brand-text"><span class="small">星布谷地</span><span class="big" id="pageTitle">AutoPetit</span></div>
+      <div class="brand-text"><span class="small">星布谷地 · v1.0.0</span><span class="big" id="pageTitle">AutoPetit</span></div>
     </div>
     <div class="master-wrap" title="Ctrl+Alt+S 切换">
       <span class="ml">总开关</span>
@@ -162,7 +186,6 @@ body{
       <button class="tab active" data-page="viz" title="可视化"><svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button class="tab" data-page="auto" title="自动动作"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 11-12h-7l1-8z"/></svg></button>
       <button class="tab" data-page="debug" title="调试"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
-      <button class="tab" data-page="shot" title="截图测试"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
     </nav>
     <div class="winbtns">
       <button class="winbtn gold" id="btnDockLabel" title="收纳到侧边"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>收纳</button>
@@ -187,9 +210,18 @@ body{
       <div class="row"><span class="label">进程 / 类名</span><span class="value" id="f-process">—</span></div>
       <div class="row"><span class="label">尺寸 / 识别区</span><span class="value" id="f-size">—</span></div>
       <div class="section">识别结果</div>
-      <div class="row detect mute" data-detect="bug"><span class="label">捕虫</span><span class="meter"><i id="m-bug"></i></span><span class="value" id="f-bug">—</span></div>
-      <div class="row detect mute" data-detect="fish"><span class="label">钓鱼</span><span class="meter"><i id="m-fish"></i></span><span class="value" id="f-fish">—</span></div>
-      <div class="row detect mute" data-detect="tide"><span class="label">赶海</span><span class="meter"><i id="m-tide"></i></span><span class="value" id="f-tide">—</span></div>
+      <div class="row stack fish-block">
+        <div class="line fish-head"><span class="label">捕虫/赶海</span><span class="value" id="f-bugTideMode" data-field="bugTideMode">待命</span></div>
+        <div class="line detect mute" data-detect="bug"><span class="label">捕虫图标</span><span class="meter"><i id="m-bug"></i></span><span class="value" id="f-bug" data-field="bug">—</span></div>
+        <div class="line detect mute" data-detect="tide"><span class="label">赶海图标</span><span class="meter"><i id="m-tide"></i></span><span class="value" id="f-tide" data-field="tide">—</span></div>
+        <div class="line detect mute" data-detect="bugTideColor"><span class="label">色块</span><span class="meter"><i id="m-bugTideColor"></i></span><span class="value" id="f-bugTideColor" data-field="bugTideColor">—</span></div>
+      </div>
+      <div class="row stack fish-block">
+        <div class="line fish-head"><span class="label">钓鱼</span><span class="value" id="f-fishMode" data-field="fishMode">待命</span></div>
+        <div class="line detect mute" data-detect="fish"><span class="label">钩图标</span><span class="meter"><i id="m-fish"></i></span><span class="value" id="f-fish" data-field="fish">—</span></div>
+        <div class="line detect mute" data-detect="fishRod"><span class="label">鱼竿色</span><span class="meter"><i id="m-fishRod"></i></span><span class="value" id="f-fishRod" data-field="fishRod">—</span></div>
+        <div class="line detect mute" data-detect="fishColor"><span class="label">色块</span><span class="meter"><i id="m-fishColor"></i></span><span class="value" id="f-fishColor" data-field="fishColor">—</span></div>
+      </div>
       <div class="row detect mute" data-detect="hunger"><span class="label">饥饿</span><span class="meter"><i id="m-hunger"></i></span><span class="value" id="f-hunger">—</span></div>
       <div class="row detect mute" data-detect="pickup"><span class="label">拾取</span><span class="meter"><i id="m-pickup"></i></span><span class="value" id="f-pickup">—</span></div>
       <div class="tip">紧急停止：Ctrl+Alt+Q　总开关：Ctrl+Alt+S　未聚焦游戏时不会按键。</div>
@@ -198,21 +230,47 @@ body{
     <section class="page" id="page-auto">
       <div class="section">自动动作</div>
       <div id="featureList"></div>
-      <div class="section">按键时长</div>
-      <div class="row"><span class="label">单击保持</span><span class="num" id="n-ClickHoldMs">50</span><input class="slider" type="range" data-key="ClickHoldMs" min="1" max="500" value="50"></div>
-      <div class="row"><span class="label">钓鱼按住</span><span class="num" id="n-FishHoldMs">3.0s</span><input class="slider" type="range" data-key="FishHoldMs" min="100" max="10000" step="100" value="3000"></div>
-      <div class="row"><span class="label">F 短按时长</span><span class="num" id="n-FClickHoldMs">50</span><input class="slider" type="range" data-key="FClickHoldMs" min="10" max="500" value="50"></div>
-      <div class="row"><span class="label">识别拾取长按<span class="sub">仅拾取</span></span><span class="num" id="n-PickupFHoldMs">2.0s</span><input class="slider" type="range" data-key="PickupFHoldMs" min="50" max="8000" step="50" value="2000"></div>
-      <div class="row"><span class="label">F 松开间隔</span><span class="num" id="n-FReleaseMs">50</span><input class="slider" type="range" data-key="FReleaseMs" min="10" max="1000" value="50"></div>
-      <div class="row"><span class="label">Z 按住</span><span class="num" id="n-ZHoldMs">50</span><input class="slider" type="range" data-key="ZHoldMs" min="1" max="500" value="50"></div>
+      <div class="tip">游戏内 Alt+1～5 切换开关（与上方顺序一致）。其它窗口无效。</div>
     </section>
 
     <section class="page" id="page-debug">
+      <div class="row stack fish-block">
+        <div class="line fish-head"><span class="label">钓鱼动作</span><span class="value">见红松 / 无红按</span></div>
+        <div class="line"><span class="label">鱼线色块相似度<span class="hint" title="钓鱼识别框内色块。见红(#ff5f57)立刻松开直到红消失；无红则按住。极少像素即可。">?</span></span><span class="num" id="n-FishLineSimilarity">88%</span><input class="slider" type="range" data-key="FishLineSimilarity" min="50" max="100" value="88"></div>
+        <div class="line"><span class="label">色块检测间隔<span class="hint" title="钓鱼拉线专用扫描间隔（毫秒）。默认 4ms；越低越跟手。松键先于面板更新。">?</span></span><span class="num" id="n-FishLineScanMs">4</span><input class="slider" type="range" data-key="FishLineScanMs" min="1" max="50" step="1" value="4"></div>
+        <div class="line"><span class="label">松手保护<span class="hint" title="你松开鼠标左键后多久内不自动开钓（最长 10 秒）。脚本自己的松开不计。">?</span></span><span class="num" id="n-FishUserClickGuardMs">2.0s</span><input class="slider" type="range" data-key="FishUserClickGuardMs" min="0" max="10000" step="100" value="2000"></div>
+        <div class="line"><span class="label">中止移动px<span class="hint" title="钓鱼中鼠标移动超过该像素则松键退出。任意真实按键也会中止（Alt+1～5 除外）。">?</span></span><span class="num" id="n-FishAbortMovePx">8</span><input class="slider" type="range" data-key="FishAbortMovePx" min="2" max="40" value="8"></div>
+      </div>
+      <div class="row stack fish-block">
+        <div class="line fish-head"><span class="label">其它按键</span><span class="value">单击 / F / Z</span></div>
+        <div class="line"><span class="label">单击保持</span><span class="num" id="n-ClickHoldMs">50</span><input class="slider" type="range" data-key="ClickHoldMs" min="1" max="500" value="50"></div>
+        <div class="line"><span class="label">长按前延迟<span class="hint" title="识别到可拾取后、长按 F 前空等。仅 hold 模式。">?</span></span><span class="num" id="n-PickupPreHoldMs">20</span><input class="slider" type="range" data-key="PickupPreHoldMs" min="0" max="200" step="1" value="20"></div>
+        <div class="line"><span class="label">F 短按时长</span><span class="num" id="n-FClickHoldMs">50</span><input class="slider" type="range" data-key="FClickHoldMs" min="10" max="500" value="50"></div>
+        <div class="line"><span class="label">识别拾取长按<span class="sub">仅拾取</span></span><span class="num" id="n-PickupFHoldMs">2.0s</span><input class="slider" type="range" data-key="PickupFHoldMs" min="50" max="8000" step="50" value="2000"></div>
+        <div class="line"><span class="label">F 松开间隔</span><span class="num" id="n-FReleaseMs">50</span><input class="slider" type="range" data-key="FReleaseMs" min="10" max="1000" value="50"></div>
+        <div class="line"><span class="label">Z 按住</span><span class="num" id="n-ZHoldMs">50</span><input class="slider" type="range" data-key="ZHoldMs" min="1" max="500" value="50"></div>
+      </div>
       <div class="section">识别参数</div>
       <div class="row"><span class="label">识别间隔<span class="hint" title="10–200 ms">?</span></span><span class="num" id="n-ScanIntervalMs">20</span><input class="slider" type="range" data-key="ScanIntervalMs" min="10" max="200" value="20"></div>
       <div class="row"><span class="label">识别范围</span><span class="num" id="n-RegionPct">33%</span><input class="slider" type="range" data-key="RegionPct" min="15" max="100" value="33"></div>
       <div class="row"><span class="label">显示识别框<span class="sub">金色</span></span><span class="switch" data-key="ShowOverlay"></span></div>
       <div class="row"><span class="label">显示吃饭框<span class="sub">蓝色</span></span><span class="switch" data-key="ShowEatOverlay"></span></div>
+      <div class="section">色块更新</div>
+      <div class="row stack" style="padding:10px 12px">
+        <div class="line"><span class="label">所需颜色数<span class="hint" title="钓鱼增高区内至少几种目标色才触发（#daa932 / #f3d568 / #6d583b）。须先认出右下角鱼竿（与竿色同门控）。1 更敏；3 最严。默认 2。">?</span></span><span class="num" id="n-FishColorNeedN">2</span><input class="slider" type="range" data-key="FishColorNeedN" min="1" max="3" value="2"></div>
+        <div class="line"><span class="label">颜色相似度<span class="hint" title="和目标色有多接近才算命中。100%=完全一致；调高更严、调低更松。按 RGB 欧氏距离：允许距离=(100-相似度)/100×441.67。">?</span></span><span class="num" id="n-FishColorSimilarity">85%</span><input class="slider" type="range" data-key="FishColorSimilarity" min="50" max="100" value="85"></div>
+      </div>
+      <div class="section">捕虫/赶海色块</div>
+      <div class="row stack" style="padding:10px 12px">
+        <div class="line"><span class="label">所需颜色数<span class="hint" title="中心识别区内至少同时出现几种目标色（#daa932 / #f3d568 / #6d583b）才单击。默认 3。右下角已是鱼竿时跳过（避免干扰钓鱼）。">?</span></span><span class="num" id="n-BugTideColorNeedN">3</span><input class="slider" type="range" data-key="BugTideColorNeedN" min="1" max="3" value="3"></div>
+        <div class="line"><span class="label">颜色相似度<span class="hint" title="和目标色有多接近才算命中。100%=完全一致；调高更严、调低更松。按 RGB 欧氏距离：允许距离=(100-相似度)/100×441.67。与钓鱼色块相互独立。">?</span></span><span class="num" id="n-BugTideColorSimilarity">85%</span><input class="slider" type="range" data-key="BugTideColorSimilarity" min="50" max="100" value="85"></div>
+      </div>
+      <div class="section">钓鱼识别调参</div>
+      <div class="row"><span class="label">竿采样点<span class="hint" title="圆内随机采样点数。增大更稳更慢；减小更快但可能漏采。">?</span></span><span class="num" id="n-FishRodSamples">24</span><input class="slider" type="range" data-key="FishRodSamples" min="8" max="64" value="24"></div>
+      <div class="row"><span class="label">所需黄深度<span class="hint" title="跨帧要见到几种不同深浅的黄才触发竿色呼吸。增大更不易误触；减小更快更敏。">?</span></span><span class="num" id="n-FishRodDepthsNeeded">2</span><input class="slider" type="range" data-key="FishRodDepthsNeeded" min="2" max="5" value="2"></div>
+      <div class="row"><span class="label">深度历史帧<span class="hint" title="累计黄深度的帧窗口。增大看更长呼吸过程；减小反应更快。">?</span></span><span class="num" id="n-FishRodHistory">10</span><input class="slider" type="range" data-key="FishRodHistory" min="3" max="30" value="10"></div>
+      <div class="row"><span class="label">鱼区下扩px<span class="hint" title="钓鱼搜索区相对中心框向下加高。咬钩弹得低时增大；过大会变慢。">?</span></span><span class="num" id="n-FishRegionExtraDown">90</span><input class="slider" type="range" data-key="FishRegionExtraDown" min="0" max="300" step="10" value="90"></div>
+      <div class="row"><span class="label">鱼竿匹配<span class="hint" title="右下角鱼竿模板相似度。增大更严；减小更容易认竿（竿色门控）。">?</span></span><span class="num" id="n-FishRodMinRatio">72%</span><input class="slider" type="range" data-key="FishRodMinRatio" data-scale="pct" min="50" max="100" value="72"></div>
       <div class="section">相似度阈值</div>
       <div class="row"><span class="label">捕虫</span><span class="num" id="n-BugMinRatio">96%</span><input class="slider" type="range" data-key="BugMinRatio" data-scale="pct" min="50" max="100" value="96"></div>
       <div class="row"><span class="label">钓鱼</span><span class="num" id="n-FishMinRatio">94%</span><input class="slider" type="range" data-key="FishMinRatio" data-scale="pct" min="50" max="100" value="94"></div>
@@ -223,21 +281,11 @@ body{
       <div class="row"><span class="label">X</span><input class="nbox" type="number" data-key="EatX" value="610"><span class="label">Y</span><input class="nbox" type="number" data-key="EatY" value="238"></div>
       <div class="row"><span class="label">宽</span><input class="nbox" type="number" data-key="EatW" value="694"><span class="label">高</span><input class="nbox" type="number" data-key="EatH" value="72"></div>
       <div class="row"><span class="label">吃饭检测间隔</span><span class="num" id="n-EatScanMs">0.5s</span><input class="slider" type="range" data-key="EatScanMs" min="100" max="3000" step="100" value="500"></div>
+      <div class="row"><span class="label">按 Z 冷却<span class="hint" title="识别到饥饿并按一次 Z 后，多久内不再按 Z（即使横幅仍在）。默认 4 秒。">?</span></span><span class="num" id="n-EatZCooldownMs">4.0s</span><input class="slider" type="range" data-key="EatZCooldownMs" min="500" max="15000" step="100" value="4000"></div>
       <div class="row"><span class="label">区域 Y 偏移</span><input class="nbox" type="number" data-key="RegionOffsetY" value="-70"></div>
-      <div class="tip">修改会自动保存。截图时窗口会自动隐藏。</div>
+      <div class="tip">修改会自动保存。</div>
     </section>
 
-    <section class="page" id="page-shot">
-      <div class="section">截图测试</div>
-      <div class="btn-row">
-        <button class="btn" data-cmd="capture">截取一张图</button>
-        <button class="btn ghost" data-cmd="openCaptures">打开截图文件夹</button>
-        <button class="btn ghost" data-cmd="refresh">刷新识别</button>
-      </div>
-      <div class="preview"><img id="shotImg" alt="截图"><span class="ph" id="shotPh">点击上方按钮截图</span></div>
-      <div class="row" style="margin-top:8px"><span class="label">路径</span><span class="value path" id="shot-path">尚未截图</span></div>
-      <div class="tip">仅用于调试截图与预览，不会移动鼠标。</div>
-    </section>
   </main>
 </div>
 <script>
@@ -246,15 +294,16 @@ body{
  * Pickup is a single unified feature (PickupEnabled + PickupTrigger + PickupPress).
  */
 const FEATURES = [
-  { key:'AutoBug', type:'switch', label:'自动捕虫', short:'捕虫', sub:'认出后在鼠标位置单击' },
-  { key:'AutoTide', type:'switch', label:'自动赶海', short:'赶海', sub:'认出后在鼠标位置单击' },
-  { key:'AutoFish', type:'switch', label:'自动钓鱼', short:'钓鱼', sub:'认出后在鼠标位置按住左键' },
-  { key:'AutoEat', type:'switch', label:'自动吃饭', short:'吃饭', sub:'认出饥饿提示后按 Z' },
-  { key:'PickupEnabled', type:'pickup', label:'拾取', short:'拾取', sub:'统一的 F 键拾取' },
+  { key:'AutoBugTide', type:'switch', label:'自动捕虫/赶海', short:'捕虫赶海', hotkey:'Alt+1', sub:'图标或三色块 → 原位单击（色块需无鱼竿）' },
+  { key:'AutoFish', type:'switch', label:'自动钓鱼', short:'钓鱼', hotkey:'Alt+2', sub:'钩图标 / 竿色 / 色块 → 见红松、无红按' },
+  { key:'AutoEat', type:'switch', label:'自动吃饭', short:'吃饭', hotkey:'Alt+3', sub:'认出饥饿提示后按 Z（有冷却）' },
+  { key:'PickupEnabled', type:'pickup', label:'拾取', short:'拾取', hotkey:'Alt+4', sub:'统一的 F 键拾取' },
+  { key:'AutoSkipStory', type:'story', label:'自动过剧情', short:'过剧情', hotkey:'Alt+5', sub:'定时按空格跳过剧情（默认关）' },
 ];
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
+
 function send(msg) {
   try { if (window.chrome && chrome.webview) chrome.webview.postMessage(msg); } catch (e) {}
 }
@@ -269,20 +318,31 @@ function renderFeatures() {
     btn.type = 'button';
     btn.className = 'act-btn';
     btn.dataset.key = f.key;
-    btn.textContent = f.short || f.label;
-    btn.title = f.label + (f.sub ? ' — ' + f.sub : '');
+    if (f.hotkey) {
+      btn.innerHTML = '<span class="act-short">' + (f.short || f.label) + '</span><span class="act-hk">' + f.hotkey + '</span>';
+    } else {
+      btn.textContent = f.short || f.label;
+    }
+    btn.title = f.label + (f.hotkey ? '（' + f.hotkey + '）' : '') + (f.sub ? ' — ' + f.sub : '');
     scroll.appendChild(btn);
 
     if (f.type === 'switch') {
       const row = document.createElement('div');
       row.className = 'row';
-      row.innerHTML = `<span class="label">${f.label}<span class="sub">${f.sub||''}</span></span><span class="switch" data-key="${f.key}"></span>`;
+      row.innerHTML = `<span class="label">${f.label}${f.hotkey?`<span class="sub">${f.hotkey}</span>`:''}<span class="sub">${f.sub||''}</span></span><span class="switch" data-key="${f.key}"></span>`;
+      host.appendChild(row);
+    } else if (f.type === 'story') {
+      const row = document.createElement('div');
+      row.className = 'row stack';
+      row.innerHTML = `
+        <div class="line"><span class="label">${f.label}${f.hotkey?`<span class="sub">${f.hotkey}</span>`:''}<span class="sub">${f.sub||''}</span></span><span class="switch" data-key="AutoSkipStory"></span></div>
+        <div class="line"><span class="label">空格间隔<span class="hint" title="每隔多久按一次空格。仅游戏聚焦且开关开启时生效。默认 5 秒。">?</span></span><span class="num" id="n-StorySpaceMs">5.0s</span><input class="slider" type="range" data-key="StorySpaceMs" min="500" max="30000" step="100" value="5000"></div>`;
       host.appendChild(row);
     } else if (f.type === 'pickup') {
       const row = document.createElement('div');
       row.className = 'row stack';
       row.innerHTML = `
-        <div class="line"><span class="label">${f.label}<span class="sub">${f.sub||''}</span></span><span class="switch" data-key="PickupEnabled"></span></div>
+        <div class="line"><span class="label">${f.label}${f.hotkey?`<span class="sub">${f.hotkey}</span>`:''}<span class="sub">${f.sub||''}</span></span><span class="switch" data-key="PickupEnabled"></span></div>
         <div class="line"><span class="label">触发</span>
           <div class="dd" data-key="PickupTrigger" data-value="recognize"><span class="dd-val">识别按</span><span class="dd-arrow"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
             <div class="dd-menu"><div data-opt="always">自动连按</div><div data-opt="recognize">识别按</div></div>
@@ -298,7 +358,7 @@ function renderFeatures() {
   }
 }
 
-const titles = { viz:'可视化', auto:'自动动作', debug:'调试', shot:'截图测试' };
+const titles = { viz:'可视化', auto:'自动动作', debug:'调试' };
 $$('.tab').forEach(t => t.addEventListener('click', () => {
   $$('.tab').forEach(x => x.classList.remove('active'));
   $$('.page').forEach(x => x.classList.remove('active'));
@@ -384,8 +444,8 @@ function paintSlider(el) {
   if (out) out.textContent = formatNum(el.dataset.key, Number(el.value));
 }
 function formatNum(key, v) {
-  if (key === 'FishHoldMs' || key === 'FHoldMs' || key === 'PickupFHoldMs' || key === 'EatScanMs') return (v / 1000).toFixed(1) + 's';
-  if (key === 'RegionPct' || key.endsWith('MinRatio')) return v + '%';
+  if (key === 'FishHoldMs' || key === 'FHoldMs' || key === 'PickupFHoldMs' || key === 'EatScanMs' || key === 'FishReleaseMs' || key === 'FishUserClickGuardMs' || key === 'EatZCooldownMs' || key === 'StorySpaceMs') return (v / 1000).toFixed(1) + 's';
+  if (key === 'RegionPct' || key === 'FishColorSimilarity' || key === 'BugTideColorSimilarity' || key === 'FishLineSimilarity' || key.endsWith('MinRatio')) return v + '%';
   return String(v);
 }
 function bindControls() {
@@ -435,14 +495,18 @@ function applyConfig(v) {
 function applyFields(f) {
   const tones = { good:'good', warn:'warn', mute:'mute', normal:'mute' };
   for (const [name, d] of Object.entries(f)) {
+    const text = (d && d.text != null) ? d.text : d;
     const el = $('#f-' + name);
-    if (el) el.textContent = (d && d.text != null) ? d.text : d;
-    const row = document.querySelector('[data-detect="' + name + '"]');
-    if (row && d && typeof d === 'object') {
-      row.className = 'row detect ' + (tones[d.tone] || 'mute');
-      const m = row.querySelector('.meter i');
-      if (m && d.pct != null) m.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
-    }
+    if (el) el.textContent = text;
+    document.querySelectorAll('[data-field="' + name + '"]').forEach(n => { n.textContent = text; });
+    document.querySelectorAll('[data-detect="' + name + '"]').forEach(row => {
+      if (d && typeof d === 'object') {
+        const base = row.classList.contains('line') ? 'line detect ' : 'row detect ';
+        row.className = base + (tones[d.tone] || 'mute');
+        const m = row.querySelector('.meter i');
+        if (m && d.pct != null) m.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+      }
+    });
   }
 }
 

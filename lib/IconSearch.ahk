@@ -10,6 +10,8 @@ class IconSearch {
     static SampleVar := 32
     static RegionRatio := 0.33
     static RegionOffsetY := -70
+    static FishRegionHScale := 1.60
+    static FishRegionExtraDown := 90
     static ScanStep := 3
     static SampleStep := 3
     static BugFile := A_ScriptDir "\assets\bug_icon_match.png"
@@ -57,6 +59,36 @@ class IconSearch {
         return { x: x, y: y, w: w, h: h }
     }
 
+    ; 钓鱼专用：更高的搜索框，容纳咬钩上下弹跳；不影响捕虫/赶海用的 GetSearchRect
+    static GetFishSearchRect(info) {
+        base := this.GetSearchRect(info)
+        scale := Number(this.FishRegionHScale)
+        if scale < 1
+            scale := 1
+        extra := Integer(this.FishRegionExtraDown)
+        h := Integer(base.h * scale) + extra
+        if h > info.clientH
+            h := info.clientH
+        w := base.w
+        x := base.x
+        ; 以原框中心为基准，额外高度主要向下延伸，同时略向上扩展
+        baseCy := base.y + base.h // 2
+        y := baseCy - h // 2
+        ; 略向下偏，咬钩多在浮漂下方弹
+        y := y + extra // 4
+        top := info.clientY
+        bottom := info.clientY + info.clientH
+        if y < top
+            y := top
+        if y + h > bottom
+            y := bottom - h
+        if y < top {
+            y := top
+            h := info.clientH
+        }
+        return { x: x, y: y, w: w, h: h }
+    }
+
     static Warmup() {
         this.LoadTemplate(this.BugFile)
         this.LoadTemplate(this.FishFile)
@@ -74,13 +106,21 @@ class IconSearch {
 
     static Scan(info) {
         empty := { found: false, x: 0, y: 0, error: "", ratio: 0, minRatio: 0 }
-        result := { bug: empty.Clone(), fish: empty.Clone(), tide: empty.Clone(), rect: 0, ms: 0, gold: false, goldSkip: false }
+        result := { bug: empty.Clone(), fish: empty.Clone(), tide: empty.Clone(), rect: 0, fishRect: 0, ms: 0, gold: false, goldSkip: false }
         if !info.found
             return result
-        rect := this.GetSearchRect(info)
-        result.rect := rect
+        baseRect := this.GetSearchRect(info)
+        fishRect := this.GetFishSearchRect(info)
+        ; 取并集截图：捕虫/赶海仍只在 baseRect 内搜；钓鱼在更高的 fishRect 内搜
+        ux := Min(baseRect.x, fishRect.x)
+        uy := Min(baseRect.y, fishRect.y)
+        ur := Max(baseRect.x + baseRect.w, fishRect.x + fishRect.w)
+        ub := Max(baseRect.y + baseRect.h, fishRect.y + fishRect.h)
+        union := { x: ux, y: uy, w: ur - ux, h: ub - uy }
+        result.rect := baseRect
+        result.fishRect := fishRect
         start := A_TickCount
-        pBmp := ScreenCapture.CaptureRectBitmap(rect.x, rect.y, rect.w, rect.h)
+        pBmp := ScreenCapture.CaptureRectBitmap(union.x, union.y, union.w, union.h)
         if !pBmp {
             result.ms := A_TickCount - start
             return result
@@ -94,15 +134,110 @@ class IconSearch {
                 result.tide.minRatio := this.TideMinRatio
             } else {
                 result.gold := true
-                found := this.FindAllInBitmap(pBmp, rect.x, rect.y)
-                result.bug := found.bug
-                result.fish := found.fish
-                result.tide := found.tide
+                bits := this.Lock(pBmp, union.w, union.h)
+                if bits {
+                    try {
+                        result.bug := this.SearchInSubRect(bits, union, baseRect, this.LoadTemplate(this.BugFile), this.BugMinRatio)
+                        result.tide := this.SearchInSubRect(bits, union, baseRect, this.LoadTemplate(this.TideFile), this.TideMinRatio)
+                        result.fish := this.SearchInSubRect(bits, union, fishRect, this.LoadTemplate(this.FishFile), this.FishMinRatio)
+                    } finally {
+                        this.Unlock(pBmp, bits)
+                    }
+                }
             }
         } finally {
             DllCall("gdiplus\GdipDisposeImage", "ptr", pBmp)
         }
         result.ms := A_TickCount - start
+        return result
+    }
+
+    ; 在并集位图的子矩形内搜索；返回屏幕坐标，并始终带上最佳 ratio/x/y（便于抖动软跟踪）
+    static SearchInSubRect(bits, union, sub, tmpl, minRatio) {
+        result := { found: false, x: 0, y: 0, error: "", ratio: 0, minRatio: minRatio }
+        if tmpl.HasProp("error") {
+            result.error := tmpl.error
+            return result
+        }
+        ; 构造仅覆盖 sub 的虚拟锁定视图：通过偏移原点调用 SearchLocked
+        ; SearchLocked 在整张 bits 上扫，需限制到 sub —— 用裁剪扫描实现
+        return this.SearchLockedClipped(bits, union.w, union.h, tmpl, union.x, union.y, sub, minRatio)
+    }
+
+    static SearchLockedClipped(sBits, sw, sh, tmpl, originX, originY, clip, minRatio) {
+        result := { found: false, x: 0, y: 0, error: "", ratio: 0, minRatio: minRatio }
+        if tmpl.HasProp("error") {
+            result.error := tmpl.error
+            return result
+        }
+        if sw < tmpl.w || sh < tmpl.h
+            return result
+        scan0 := sBits.scan0
+        stride := sBits.stride
+        aVar := this.AnchorVar
+        sVar := this.SampleVar
+        step := this.ScanStep
+        tw := tmpl.w
+        th := tmpl.h
+        ; clip 相对 union 的本地范围
+        x0 := Max(0, clip.x - originX)
+        y0 := Max(0, clip.y - originY)
+        x1 := Min(sw - tw, clip.x + clip.w - originX - tw)
+        y1 := Min(sh - th, clip.y + clip.h - originY - th)
+        if x1 < x0 || y1 < y0
+            return result
+        anchors := tmpl.anchors
+        samples := tmpl.samples
+        sampleCount := samples.Length
+        first := anchors[1]
+        fdx := first.dx
+        fdy := first.dy
+        fr := first.r
+        fg := first.g
+        fb := first.b
+        bestRatio := 0.0
+        bestX := 0
+        bestY := 0
+        sy := y0
+        while sy <= y1 {
+            rowOff := (sy + fdy) * stride
+            sx := x0
+            while sx <= x1 {
+                off := rowOff + (sx + fdx) * 4
+                b := NumGet(scan0, off, "uchar")
+                g := NumGet(scan0, off + 1, "uchar")
+                r := NumGet(scan0, off + 2, "uchar")
+                if Abs(r - fr) <= aVar && Abs(g - fg) <= aVar && Abs(b - fb) <= aVar
+                    && this.AnchorsMatch(scan0, stride, sx, sy, anchors, aVar) {
+                    ratio := this.SampleRatio(scan0, stride, sx, sy, samples, sampleCount, sVar)
+                    if ratio > bestRatio {
+                        bestRatio := ratio
+                        bestX := sx
+                        bestY := sy
+                    }
+                    if ratio >= 0.80 {
+                        refined := this.RefineAround(scan0, stride, sx, sy, x1, y1, samples, sampleCount, sVar, originX, originY)
+                        if refined.ratio > bestRatio {
+                            bestRatio := refined.ratio
+                            bestX := refined.sx
+                            bestY := refined.sy
+                        }
+                    }
+                    if bestRatio >= minRatio {
+                        return { found: true, x: originX + bestX, y: originY + bestY, error: "", ratio: bestRatio, minRatio: minRatio }
+                    }
+                }
+                sx += step
+            }
+            sy += step
+        }
+        result.ratio := bestRatio
+        if bestRatio > 0 {
+            result.x := originX + bestX
+            result.y := originY + bestY
+        }
+        if bestRatio >= minRatio
+            result.found := true
         return result
     }
 
@@ -349,10 +484,12 @@ class IconSearch {
             sy += step
         }
         result.ratio := bestRatio
-        if bestRatio >= minRatio {
-            result.found := true
+        if bestRatio > 0 {
             result.x := originX + bestX
             result.y := originY + bestY
+        }
+        if bestRatio >= minRatio {
+            result.found := true
         }
         return result
     }
