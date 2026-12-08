@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-; AutoPetit v1.0.0
+; AutoPetit v1.1.1
 #SingleInstance Force
 Persistent
 
@@ -17,6 +17,7 @@ SendMode "Input"
 #Include lib\HungerSearch.ahk
 #Include lib\PickupSearch.ahk
 #Include lib\FishRodSearch.ahk
+#Include lib\FishingVision.ahk
 #Include lib\AppConfig.ahk
 #Include lib\RegionOverlay.ahk
 
@@ -51,6 +52,7 @@ class PreviewApp {
     compactH := 500
     lastInfo := 0
     onScan := ""
+    onRodScan := ""
     onF := ""
     onEat := ""
     onStory := ""
@@ -58,6 +60,13 @@ class PreviewApp {
     onPush := ""
     onDrag := ""
     onResize := ""
+    onMouseSafe := ""
+    actionArmedAt := 0
+    gamePresent := false
+    activeScanMs := 0
+    activeRodScanMs := 0
+    rodFastActive := false
+    idleScanMs := 500
     busy := false
     seenBug := false
     seenFish := false
@@ -73,6 +82,16 @@ class PreviewApp {
     zDown := false
     iconBox := ""
     eatBox := ""
+    rodBox := ""
+    rodCircle := ""
+    rodEditMode := ""          ; "" | move | resize
+    rodEditPrevLmb := false
+    rodEditOffX := 0
+    rodEditOffY := 0
+    rodEditCx := 0
+    rodEditCy := 0
+    rodEditR := 0
+    onRodEdit := ""
     lastStatus := "正在查找…"
     lastAction := "待命"
     lastTitle := "—"
@@ -85,6 +104,7 @@ class PreviewApp {
     lastEatZTick := -999999
     lastPickup := { text: "—", tone: "mute", pct: 0 }
     lastFishRod := { text: "—", tone: "mute", pct: 0 }
+    lastFishRodSpot := { text: "—", tone: "mute", pct: 0 }
     lastFishColor := { text: "—", tone: "mute", pct: 0 }
     lastBugTideColor := { text: "—", tone: "mute", pct: 0 }
     lastBugTideMode := { text: "待命", tone: "mute", pct: 0 }
@@ -92,6 +112,8 @@ class PreviewApp {
     seenBugTide := false
     lastFishAll := { text: "—", tone: "mute", pct: 0 }
     fishBusy := false
+    lastBitePollTick := 0
+    biteConfirmStreak := 0
     fishKeyAbort := false
     fishKeyHook := 0
     bigFishMode := false
@@ -106,6 +128,7 @@ class PreviewApp {
     latchFishA := ""
     latchFishB := ""
     latchFishC := ""
+    latchFishD := ""
     lastPreview := ""
     dragActive := false
     dragOffX := 0
@@ -126,6 +149,8 @@ class PreviewApp {
         }
         this.iconBox := DashedOverlay(7, 0xC1, 0xFF)
         this.eatBox := DashedOverlay(0xFF, 0x90, 0x20)
+        this.rodBox := DashedOverlay(0x20, 0xC8, 0x40)  ; 绿色鱼竿模板区（备用）
+        this.rodCircle := CircleOverlay(0x20, 0xC8, 0x40)  ; 绿色竿点圆
         AppConfig.Load()
         this.compactW := AppConfig.CompactFixedW
         this.compactH := AppConfig.CompactFixedH
@@ -141,21 +166,27 @@ class PreviewApp {
         IconSearch.Warmup()
         HungerSearch.Warmup()
         PickupSearch.Warmup()
-        FishRodSearch.Warmup()
-        FishColorBlockSearch.Warmup()
-        BugTideColorBlockSearch.Warmup()
         FishLineSearch.Warmup()
+        if !FishingVision.Warmup() {
+            this.lastAction := "视觉未就绪：" . FishingVision.lastError
+            this.lastFish := { text: FishingVision.lastError, tone: "warn", pct: 0 }
+        }
         this.onScan := this.Refresh.Bind(this)
         this.onF := this.TickF.Bind(this)
         this.onEat := this.TickEat.Bind(this)
         this.onStory := this.TickStory.Bind(this)
         this.onPush := this.PushFields.Bind(this)
-        this.Refresh()
-        SetTimer(this.onScan, AppConfig.ScanIntervalMs)
+        this.actionArmedAt := A_TickCount + 1500
+        this.gamePresent := false
+        SetTimer(this.onScan, this.idleScanMs)
         SetTimer(this.onF, 10)
         SetTimer(this.onEat, AppConfig.EatScanMs)
         SetTimer(this.onStory, 200)
         SetTimer(this.onPush, 200)
+        this.onMouseSafe := this.TickMouseSafety.Bind(this)
+        SetTimer(this.onMouseSafe, 50)
+        this.Refresh()
+        this.ApplyScanTimer(this.gamePresent)
         if AppConfig.UiMode = "docked" || AppConfig.UiDocked
             this.EnterDock(false)
         else if AppConfig.UiMode = "settings"
@@ -329,19 +360,25 @@ class PreviewApp {
             key := SubStr(rest, 1, p - 1)
             val := SubStr(rest, p + 1)
             oldScan := AppConfig.ScanIntervalMs
+            oldSpotMs := AppConfig.FishRodSpotScanMs
             oldEat := AppConfig.EatScanMs
             AppConfig.SetFromUi(key, val)
             if key = "ScanIntervalMs" && AppConfig.ScanIntervalMs != oldScan && this.onScan
-                SetTimer(this.onScan, AppConfig.ScanIntervalMs)
+                this.ApplyScanTimer(this.gamePresent)
+            if (key = "FishRodSpotScanMs" || key = "FishRodFastScanMs") && AppConfig.FishRodSpotScanMs != oldSpotMs
+                this.ApplyRodFastTimer()
             if key = "EatScanMs" && AppConfig.EatScanMs != oldEat && this.onEat
                 SetTimer(this.onEat, AppConfig.EatScanMs)
             if key = "MasterEnabled" && !AppConfig.MasterEnabled {
+                this.fishKeyAbort := true
+                this.ForceReleaseMouse("ui-master-off")
                 this.ReleaseF()
-                this.ReleaseLMB()
                 this.fPhase := "idle"
                 this.fSource := ""
                 this.lastAction := "总开关已关闭，已暂停按键"
             }
+            if key = "AutoFish" || key = "MasterEnabled"
+                this.ApplyRodFastTimer()
             this.UpdateOverlay()
             this.PushConfig()
             this.PushFields()
@@ -361,6 +398,11 @@ class PreviewApp {
                 case "settings": this.EnterSettings()
                 case "compact", "sidebar", "expand": this.EnterCompact()
                 case "toggleMaster": this.ToggleMaster()
+                case "resetRodSpot":
+                    AppConfig.ResetFishRodSpotCircle(true)
+                    this.UpdateRodOverlay()
+                    this.PushConfig()
+                    this.lastAction := "竿点圆已重置为默认外接圆"
                 default:
                     if SubStr(cmd, 1, 4) = "tab|" {
                         AppConfig.UiLastTab := SubStr(cmd, 5)
@@ -373,44 +415,33 @@ class PreviewApp {
     }
 
     DragWindow() {
-        if this.dragActive || this.resizeActive
+        ; 无边框窗：交给系统 HTCAPTION 拖动，避免 ReleaseCapture+轮询在
+        ; WebView2 / 脚本 Click Down 后把逻辑左键卡死（表现为全局无法拖窗、
+        ; 悬停标题栏按钮被当成按下）。
+        if this.resizeActive || this.lmbDown || this.fishBusy
             return
         if !GetKeyState("LButton", "P")
             return
-        DllCall("user32\ReleaseCapture")
-        WinGetPos(&wx, &wy, , , this.gui.Hwnd)
-        CoordMode "Mouse", "Screen"
-        MouseGetPos(&mx, &my)
-        this.dragOffX := mx - wx
-        this.dragOffY := my - wy
-        this.dragActive := true
-        if !this.onDrag
-            this.onDrag := this.TickDrag.Bind(this)
-        SetTimer(this.onDrag, 10)
+        try DllCall("user32\ReleaseCapture")
+        ; WM_NCLBUTTONDOWN=0xA1, HTCAPTION=2
+        PostMessage(0xA1, 2, 0, , "ahk_id " this.gui.Hwnd)
+        if this.mode = "docked" {
+            this.dragActive := true
+            if !this.onDrag
+                this.onDrag := this.TickDockSnap.Bind(this)
+            SetTimer(this.onDrag, 30)
+        }
+    }
+
+    TickDockSnap(*) {
+        if GetKeyState("LButton", "P")
+            return
+        this.EndDrag()
     }
 
     TickDrag(*) {
-        if !this.dragActive {
-            if this.onDrag
-                SetTimer(this.onDrag, 0)
-            return
-        }
-        if !GetKeyState("LButton", "P") {
-            this.EndDrag()
-            return
-        }
-        CoordMode "Mouse", "Screen"
-        MouseGetPos(&mx, &my)
-        nx := mx - this.dragOffX
-        ny := my - this.dragOffY
-        if this.mode = "docked" {
-            sw := A_ScreenWidth, sh := A_ScreenHeight
-            WinGetPos(, , &pw, &ph, this.gui.Hwnd)
-            nx := (nx + pw / 2 > sw / 2) ? (sw - pw - 2) : 2
-            ny := Max(0, Min(ny, sh - ph))
-        }
-        WinMove(nx, ny, , , this.gui.Hwnd)
-        try this.wvc.NotifyParentWindowPositionChanged()
+        ; 旧轮询拖动已废弃；保留空实现以防定时器残留
+        this.EndDrag()
     }
 
     EndDrag() {
@@ -433,11 +464,14 @@ class PreviewApp {
     }
 
     StartResize(edge) {
+        ; 紧凑窗故意不可缩放；设置窗用自定义边框缩放（Gui 无 +Resize）
         if this.resizeActive || this.dragActive || this.mode = "docked" || this.mode = "compact"
+            return
+        if this.lmbDown || this.fishBusy
             return
         if !GetKeyState("LButton", "P")
             return
-        DllCall("user32\ReleaseCapture")
+        try DllCall("user32\ReleaseCapture")
         WinGetPos(&x, &y, &w, &h, this.gui.Hwnd)
         CoordMode "Mouse", "Screen"
         MouseGetPos(&mx, &my)
@@ -457,7 +491,8 @@ class PreviewApp {
                 SetTimer(this.onResize, 0)
             return
         }
-        if !GetKeyState("LButton", "P") {
+        ; 脚本按住左键时禁止继续缩放，并结束，避免与钓鱼 Click Down 缠在一起
+        if this.lmbDown || this.fishBusy || !GetKeyState("LButton", "P") {
             this.EndResize()
             return
         }
@@ -479,11 +514,7 @@ class PreviewApp {
             h := this.resizeOrigH - dy
             y := this.resizeOrigY + dy
         }
-        if this.mode = "compact" {
-            minW := 160, maxW := 420, minH := 240, maxH := 720
-        } else {
-            minW := 400, maxW := 900, minH := 400, maxH := 1000
-        }
+        minW := 400, maxW := 900, minH := 400, maxH := 1000
         if w < minW {
             if InStr(edge, "w")
                 x -= (minW - w)
@@ -534,6 +565,7 @@ class PreviewApp {
             AppConfig.SetAutoFish(!AppConfig.AutoFish)
             if !AppConfig.AutoFish
                 this.fishKeyAbort := true
+            this.ApplyRodFastTimer()
             this.lastAction := AppConfig.AutoFish ? "已开启：自动钓鱼" : "已关闭：自动钓鱼"
         } else if key = "AutoEat" {
             AppConfig.SetAutoEat(!AppConfig.AutoEat)
@@ -552,13 +584,15 @@ class PreviewApp {
     ToggleMaster(*) {
         AppConfig.SetMasterEnabled(!AppConfig.MasterEnabled)
         if !AppConfig.MasterEnabled {
+            this.fishKeyAbort := true
+            this.ForceReleaseMouse("hotkey-master-off")
             this.ReleaseF()
-            this.ReleaseLMB()
             this.fPhase := "idle"
             this.fSource := ""
             this.lastAction := "总开关已关闭，已暂停按键"
         } else
             this.lastAction := "总开关已开启"
+        this.ApplyRodFastTimer()
         this.RefreshTray()
         this.PushConfig()
         this.PushFields()
@@ -714,9 +748,8 @@ class PreviewApp {
                 size: { text: this.lastSize },
                 bug: this.lastBug,
                 fish: this.lastFish,
-                fishRod: this.lastFishRod,
-                fishColor: this.lastFishColor,
-                bugTideColor: this.lastBugTideColor,
+                fishRodSpot: { text: "—", tone: "mute", pct: 0 },
+                fishColor: { text: "—", tone: "mute", pct: 0 },
                 bugTideMode: this.lastBugTideMode,
                 fishMode: this.lastFishMode,
                 tide: this.lastTide,
@@ -741,17 +774,97 @@ class PreviewApp {
     GameFocused() {
         return GameWindow.IsFocused()
     }
+
+    ; 有效游戏窗：进程在、客户区尺寸合理（拒绝对空/幽灵 HWND 截图与按键）
+    IsLiveGameInfo(info) {
+        if !info || !info.HasProp("found") || !info.found || !info.hwnd
+            return false
+        if !WinExist("ahk_id " info.hwnd)
+            return false
+        if info.clientW < 640 || info.clientH < 360
+            return false
+        return true
+    }
+
+    ApplyScanTimer(gameOn) {
+        if !this.onScan
+            return
+        ms := gameOn ? AppConfig.ScanIntervalMs : this.idleScanMs
+        if ms = this.activeScanMs
+            return
+        this.activeScanMs := ms
+        SetTimer(this.onScan, ms)
+    }
+
+    ; 认竿后仅加速右下角竿区；主扫描间隔不变
+    ApplyRodFastTimer() {
+        ; 竿点快扫已移除（咬钩改 OpenCV）
+        if this.onRodScan && this.rodFastActive {
+            SetTimer(this.onRodScan, 0)
+            this.rodFastActive := false
+            this.activeRodScanMs := 0
+        }
+    }
+
+
+    TickRodFast(*) {
+        ; no-op（保留符号以免旧定时器残留）
+    }
+
+
     MarkFocusPaused() {
         this.lastAction := "未聚焦游戏，已暂停按键"
     }
-    ReleaseLMB() {
-        if this.lmbDown {
-            try Click "Up"
-            this.lmbDown := false
-            this.scriptReleaseTick := A_TickCount
-        } else {
-            try Click "Up"
+
+    TickMouseSafety(*) {
+        ; 只在脚本确实按住过鼠标时干预。禁止对「孤儿逻辑键」无脑 EmitLButtonUp：
+        ; 无游戏时旧逻辑会 20ms 刷 Click Up，把用户拖窗/点击打断，表现为全局劫持。
+        if !this.lmbDown && !this.fishBusy
+            return
+        if !AppConfig.MasterEnabled {
+            this.ForceReleaseMouse("safe-master-off")
+            return
         }
+        if !this.GameFocused() {
+            this.fishKeyAbort := true
+            this.ForceReleaseMouse("safe-unfocused")
+            return
+        }
+        if this.lmbDown && !this.fishBusy && (A_TickCount - this.scriptPressTick) > 800
+            this.ForceReleaseMouse("safe-stale-click")
+    }
+
+    EmitLButtonUp() {
+        try Click "Up"
+        try Send "{LButton up}"
+        ; MOUSEEVENTF_LEFTUP — 确保系统逻辑左键抬起（Click 偶发不够时）
+        DllCall("user32\mouse_event", "UInt", 0x0004, "UInt", 0, "UInt", 0, "UInt", 0, "UPtr", 0)
+    }
+
+    ForceReleaseMouse(reason := "") {
+        this.fishKeyAbort := true
+        if this.fishKeyHook {
+            try this.fishKeyHook.Stop()
+            this.fishKeyHook := 0
+        }
+        this.lmbDown := false
+        loop 3
+            this.EmitLButtonUp()
+        this.scriptReleaseTick := A_TickCount
+        if this.dragActive
+            this.EndDrag()
+        if this.resizeActive
+            this.EndResize()
+        if reason != ""
+            this.lastAction := "已强制松开鼠标"
+    }
+
+    ReleaseLMB() {
+        was := this.lmbDown
+        this.lmbDown := false
+        this.EmitLButtonUp()
+        if was
+            this.scriptReleaseTick := A_TickCount
     }
     PressF() {
         if this.fDown
@@ -772,10 +885,12 @@ class PreviewApp {
         if !AppConfig.ShowOverlay || !this.lastInfo || !this.lastInfo.found
             this.iconBox.Hide()
         else {
-            rect := IconSearch.GetSearchRect(this.lastInfo)
+            ; 金色框 = 加高内容识别区（钓/虫/海共用 GetFishSearchRect）
+            rect := IconSearch.GetFishSearchRect(this.lastInfo)
             this.iconBox.Show(rect.x, rect.y, rect.w, rect.h)
         }
         this.UpdateEatOverlay()
+        this.UpdateRodOverlay()
     }
     UpdateEatOverlay() {
         if !AppConfig.ShowEatOverlay || !this.lastInfo || !this.lastInfo.found {
@@ -787,6 +902,24 @@ class PreviewApp {
         rect := HungerSearch.GetSearchRect(this.lastInfo)
         this.eatBox.Show(rect.x, rect.y, rect.w, rect.h)
     }
+    UpdateRodOverlay() {
+        if this.rodBox
+            this.rodBox.Hide()
+        if this.rodCircle
+            this.rodCircle.Hide()
+    }
+
+
+    ; 调试：显示竿点圆时，拖圆心移动 / 拖圆周改半径（不点穿，按屏幕距离判定）
+    TickRodCircleEdit(*) {
+        ; 竿点圆调试已移除
+    }
+
+
+    BuildEditPreviewPts(cx, cy, r) {
+        return []
+    }
+
 
     PctOf(v) {
         return Integer(Round((IsNumber(v) ? v : 0) * 100))
@@ -817,8 +950,22 @@ class PreviewApp {
 
     RefreshInner() {
         info := GameWindow.GetInfo()
-        if info.found {
-            this.lastStatus := "已找到游戏窗口  间隔 " AppConfig.ScanIntervalMs "ms" (AppConfig.MasterEnabled ? "" : "  · 总开关关")
+        live := this.IsLiveGameInfo(info)
+        if live != this.gamePresent {
+            this.gamePresent := live
+            this.ApplyScanTimer(live)
+            if !live {
+                this.fishKeyAbort := true
+                if this.lmbDown || this.fishBusy
+                    this.ForceReleaseMouse("game-lost")
+                else {
+                    this.ReleaseF()
+                    this.fPhase := "idle"
+                    this.fSource := ""
+                }
+            }
+        }
+        if live {
             this.lastTitle := info.title
             this.lastProcess := info.process " / " info.class
             this.lastInfo := info
@@ -826,62 +973,80 @@ class PreviewApp {
             AppConfig.Apply()
             scan := IconSearch.Scan(info)
             this.UpdateOverlay()
-            goldNote := scan.HasProp("goldSkip") && scan.goldSkip ? "  金色预筛：跳过" : (scan.HasProp("gold") && scan.gold ? "  金色预筛：有" : "")
             region := "识别区域 —"
             if scan.rect
-                region := "识别 " scan.rect.w "x" scan.rect.h "  Y偏 " AppConfig.RegionOffsetY "  /  " scan.ms "ms" goldNote
+                region := "识别 " scan.rect.w "x" scan.rect.h "  Y偏 " AppConfig.RegionOffsetY
             this.lastSize := info.w "x" info.h " / 客户区 " info.clientW "x" info.clientH " / " region
-            skip := scan.HasProp("goldSkip") && scan.goldSkip
-            this.lastBug := this.DetectPack("捕虫", scan.bug, AppConfig.BugMinRatio, skip)
-            this.lastFish := this.DetectPack("钓鱼", scan.fish, AppConfig.FishMinRatio, skip)
-            this.lastTide := this.DetectPack("赶海", scan.tide, AppConfig.TideMinRatio, skip)
             this.UpdateUserLmbGuard()
-            rod := FishRodSearch.Scan(info)
-            this.lastFishRod := this.RodPack(rod)
-            rodOk := rod && rod.HasProp("rod") && rod.rod
-            if rodOk {
-                colorScan := FishColorBlockSearch.Scan(info)
-            } else {
-                need := Max(1, Min(3, Integer(AppConfig.FishColorNeedN)))
-                colorScan := { found: false, count: 0, need: need, hits: [], note: "需鱼竿", pct: 0 }
-                FishColorBlockSearch.lastHit := false
-                FishColorBlockSearch.lastNote := "需鱼竿"
-                FishColorBlockSearch.lastCount := 0
+
+            bite := { hit: false, note: "关闭", pct: 0 }
+            catchHit := { hit: false, bug: false, tongs: false, note: "关闭", pct: 0, bugScore: 0, tongsScore: 0 }
+            needVision := FishingVision.ready && ((AppConfig.AutoFish && !this.fishBusy) || AppConfig.AutoBugTide)
+            if !FishingVision.ready {
+                bite := { hit: false, note: FishingVision.lastError, pct: 0 }
+                catchHit := { hit: false, bug: false, tongs: false, note: FishingVision.lastError, pct: 0, bugScore: 0, tongsScore: 0 }
+            } else if this.fishBusy {
+                bite := { hit: false, note: "拉线中", pct: 50 }
+                catchHit := { hit: false, bug: false, tongs: false, note: (AppConfig.AutoBugTide ? FishingVision.lastCatchNote : "关闭"), pct: FishingVision.lastCatchPct, bugScore: 0, tongsScore: 0 }
+            } else if needVision {
+                ; 单帧合扫；轮询间隔取 BitePollMs 与 ScanIntervalMs 较大者（对齐 ~60ms 专环）
+                pollMs := Max(Integer(FishingVision.BitePollMs), Integer(AppConfig.ScanIntervalMs))
+                if (A_TickCount - this.lastBitePollTick) >= pollMs {
+                    this.lastBitePollTick := A_TickCount
+                    wantFish := !!AppConfig.AutoFish
+                    wantCatch := !!AppConfig.AutoBugTide
+                    pack := FishingVision.DetectScan(info, wantFish, wantCatch)
+                    if wantFish
+                        bite := pack.bite
+                    if wantCatch
+                        catchHit := pack.catch
+                } else {
+                    if AppConfig.AutoFish
+                        bite := { hit: false, note: FishingVision.lastBiteNote, pct: FishingVision.lastBitePct }
+                    if AppConfig.AutoBugTide
+                        catchHit := { hit: false, bug: false, tongs: false, note: FishingVision.lastCatchNote, pct: FishingVision.lastCatchPct, bugScore: 0, tongsScore: 0 }
+                }
             }
-            this.lastFishColor := {
-                text: colorScan.note,
-                tone: (colorScan.found ? "good" : (colorScan.count > 0 ? "warn" : "mute")),
-                pct: colorScan.pct
+
+            this.lastFish := {
+                text: bite.note,
+                tone: (bite.hit ? "good" : (FishingVision.ready ? "mute" : "warn")),
+                pct: bite.HasProp("pct") ? bite.pct : 0
             }
-            if rodOk {
-                need := Max(1, Min(3, Integer(AppConfig.BugTideColorNeedN)))
-                btColor := { found: false, count: 0, need: need, hits: [], note: "有鱼竿跳过", pct: 0 }
-                BugTideColorBlockSearch.lastHit := false
-                BugTideColorBlockSearch.lastNote := "有鱼竿跳过"
-                BugTideColorBlockSearch.lastCount := 0
-            } else {
-                btColor := BugTideColorBlockSearch.Scan(info)
+            this.lastFishRod := { text: "—", tone: "mute", pct: 0 }
+            this.lastFishRodSpot := { text: "已停用", tone: "mute", pct: 0 }
+            this.lastFishColor := { text: "已停用", tone: "mute", pct: 0 }
+
+            bugScore := catchHit.HasProp("bugScore") ? catchHit.bugScore : 0
+            tongsScore := catchHit.HasProp("tongsScore") ? catchHit.tongsScore : 0
+            this.lastBug := {
+                text: (catchHit.HasProp("bug") && catchHit.bug)
+                    ? Format("命中 {1:.2f}", bugScore)
+                    : (AppConfig.AutoBugTide ? Format("监视 {1:.2f}", bugScore) : "关闭"),
+                tone: (catchHit.HasProp("bug") && catchHit.bug) ? "good" : "mute",
+                pct: Integer(Round(Min(100, bugScore * 100)))
             }
-            this.lastBugTideColor := {
-                text: btColor.note,
-                tone: (btColor.found ? "good" : (btColor.count > 0 ? "warn" : "mute")),
-                pct: btColor.pct
+            this.lastTide := {
+                text: (catchHit.HasProp("tongs") && catchHit.tongs)
+                    ? Format("命中 {1:.2f}", tongsScore)
+                    : (AppConfig.AutoBugTide ? Format("监视 {1:.2f}", tongsScore) : "关闭"),
+                tone: (catchHit.HasProp("tongs") && catchHit.tongs) ? "good" : "mute",
+                pct: Integer(Round(Min(100, tongsScore * 100)))
             }
+            this.lastBugTideColor := { text: "已停用", tone: "mute", pct: 0 }
             if AppConfig.AutoBugTide {
-                if btColor.found
-                    this.lastBugTideMode := { text: "色块触发", tone: "good", pct: 100 }
-                else if (!skip && this.IsAccepted(scan.bug)) || (!skip && this.IsAccepted(scan.tide))
-                    this.lastBugTideMode := { text: "图标命中", tone: "good", pct: 80 }
-                else if rodOk
-                    this.lastBugTideMode := { text: "有竿·色块暂停", tone: "warn", pct: 40 }
+                if catchHit.HasProp("hit") && catchHit.hit
+                    this.lastBugTideMode := { text: "OpenCV 命中", tone: "good", pct: catchHit.pct }
                 else
                     this.lastBugTideMode := { text: "监视中", tone: "mute", pct: 20 }
             } else
                 this.lastBugTideMode := { text: "关闭", tone: "mute", pct: 0 }
-            this.RefreshFishCueLatch(scan, rod, colorScan, skip)
-            this.RefreshBugTideColorLatch(btColor)
+
+            this.RefreshFishCueLatch(bite)
             if !this.fishBusy
-                this.MaybeAct(scan, rod, colorScan, btColor, skip)
+                this.MaybeAct(scan, bite, catchHit)
+            this.ApplyScanTimer(true)
+            this.lastStatus := "已找到游戏窗口  间隔 " AppConfig.ScanIntervalMs "ms · OpenCV" (AppConfig.MasterEnabled ? "" : "  · 总开关关")
             this.ScanPickup(info)
         } else {
             this.lastStatus := "未找到游戏窗口"
@@ -891,6 +1056,7 @@ class PreviewApp {
             this.lastBug := { text: "—", tone: "mute", pct: 0 }
             this.lastFish := { text: "—", tone: "mute", pct: 0 }
             this.lastFishRod := { text: "—", tone: "mute", pct: 0 }
+            this.lastFishRodSpot := { text: "—", tone: "mute", pct: 0 }
             this.lastFishColor := { text: "—", tone: "mute", pct: 0 }
             this.lastBugTideColor := { text: "—", tone: "mute", pct: 0 }
             this.lastBugTideMode := { text: "待命", tone: "mute", pct: 0 }
@@ -900,6 +1066,7 @@ class PreviewApp {
             this.latchFishA := ""
             this.latchFishB := ""
             this.latchFishC := ""
+            this.latchFishD := ""
             this.lastTide := { text: "—", tone: "mute", pct: 0 }
             this.lastHunger := { text: "—", tone: "mute", pct: 0 }
             this.lastPickup := { text: "—", tone: "mute", pct: 0 }
@@ -909,30 +1076,34 @@ class PreviewApp {
             this.seenFish := false
             this.seenTide := false
             this.seenBugTide := false
-            FishRodSearch.ResetHistory()
-            FishColorBlockSearch.Warmup()
-            BugTideColorBlockSearch.Warmup()
-            FishLineSearch.Warmup()
-                this.pickupVisible := false
-            this.ReleaseF()
-            this.ReleaseLMB()
-            this.fPhase := "idle"
-            this.fSource := ""
+            this.biteConfirmStreak := 0
+            this.pickupVisible := false
             this.iconBox.Hide()
             this.eatBox.Hide()
+            this.rodBox.Hide()
+            if this.rodCircle
+                this.rodCircle.Hide()
         }
+    }
+
+
+    ; 拾取循环是否进行中（prehold/down/gap）：此期间不重新识别，避免长按/空档被打断
+    PickupCycleActive() {
+        return this.fSource = "pickup" && this.fPhase != "" && this.fPhase != "idle"
     }
 
     TickF(*) {
         want := false
         source := ""
         pressMs := AppConfig.PickupPressMs()
+        inCycle := this.PickupCycleActive()
         if AppConfig.MasterEnabled && AppConfig.PickupEnabled && this.lastInfo && this.lastInfo.found {
             if AppConfig.PickupTrigger = "always" {
                 want := true
                 source := "pickup"
                 pressMs := AppConfig.PickupPressMs()
-            } else if this.pickupVisible {
+            } else if this.pickupVisible || inCycle {
+                ; 识别模式：已开环则跑完「长按→空档」再回头识别
                 want := true
                 source := "pickup"
                 pressMs := AppConfig.PickupPressMs()
@@ -963,6 +1134,9 @@ class PreviewApp {
         gapMs := AppConfig.FReleaseMs
         now := A_TickCount
         if this.fPhase = "idle" {
+            ; 识别模式仅在 idle 且可见时起步；always 模式每轮 idle 即起步
+            if AppConfig.PickupTrigger = "recognize" && !this.pickupVisible
+                return
             if AppConfig.PickupPress = "hold" && AppConfig.PickupPreHoldMs > 0 {
                 this.fPhase := "prehold"
                 this.fPhaseStart := now
@@ -972,19 +1146,22 @@ class PreviewApp {
             this.PressF()
             this.fPhase := "down"
             this.fPhaseStart := now
-            this.lastAction := (AppConfig.PickupTrigger = "always") ? "拾取：自动连按 F" : "拾取：识别按 F"
+            this.lastAction := (AppConfig.PickupPress = "hold")
+                ? ((AppConfig.PickupTrigger = "always") ? "拾取：自动长按 F" : "拾取：识别长按 F")
+                : ((AppConfig.PickupTrigger = "always") ? "拾取：自动连按 F" : "拾取：识别按 F")
             return
         }
         if this.fPhase = "prehold" {
-            if !this.GameFocused() || !AppConfig.MasterEnabled || (AppConfig.PickupTrigger = "recognize" && !this.pickupVisible) {
+            if !this.GameFocused() || !AppConfig.MasterEnabled {
                 this.fPhase := "idle"
                 this.fSource := ""
                 if !AppConfig.MasterEnabled
                     this.lastAction := "总开关已关闭，已暂停按键"
-                else if !this.GameFocused()
+                else
                     this.MarkFocusPaused()
                 return
             }
+            ; 识别模式：prehold 已开环，不再因图标闪断而取消
             if now - this.fPhaseStart >= AppConfig.PickupPreHoldMs {
                 this.PressF()
                 this.fPhase := "down"
@@ -994,26 +1171,37 @@ class PreviewApp {
             return
         }
         if this.fPhase = "down" {
-            if !this.GameFocused() || (source = "pickup" && !this.pickupVisible) || !AppConfig.MasterEnabled {
+            if !this.GameFocused() || !AppConfig.MasterEnabled {
                 this.ReleaseF()
                 this.fPhase := "idle"
                 this.fSource := ""
                 if !AppConfig.MasterEnabled
                     this.lastAction := "总开关已关闭，已暂停按键"
-                else if !this.GameFocused()
+                else
                     this.MarkFocusPaused()
                 return
             }
+            ; 长按/短按期间不因拾取图标消失而中断
             if now - this.fPhaseStart >= pressMs {
                 this.ReleaseF()
                 this.fPhase := "gap"
                 this.fPhaseStart := now
+                this.lastAction := Format("拾取：空档 {1}ms（暂停识别）", gapMs)
             }
             return
         }
         if this.fPhase = "gap" {
-            if now - this.fPhaseStart >= gapMs
+            if !AppConfig.MasterEnabled {
                 this.fPhase := "idle"
+                this.fSource := ""
+                this.lastAction := "总开关已关闭，已暂停按键"
+                return
+            }
+            if now - this.fPhaseStart >= gapMs {
+                this.fPhase := "idle"
+                this.fSource := ""
+                this.lastAction := "拾取：空档结束，恢复识别"
+            }
         }
     }
 
@@ -1045,74 +1233,37 @@ class PreviewApp {
     }
 
     RodPack(rod) {
-        if !rod
-            return { text: "—", tone: "mute", pct: 0 }
-        note := rod.HasProp("note") ? rod.note : "—"
-        uniq := rod.HasProp("unique") ? rod.unique : 0
-        need := Max(2, Integer(AppConfig.FishRodDepthsNeeded))
-        pct := Integer(Round(Min(100, uniq * 100 / need)))
-        if rod.found
-            return { text: note, tone: "good", pct: 100 }
-        if FishRodSearch.lastRodFound
-            return { text: note, tone: "warn", pct: Max(pct, 40) }
-        if uniq > 0
-            return { text: note, tone: "warn", pct: pct }
-        return { text: note, tone: "mute", pct: 0 }
+        return FishingVision.StatusPack()
     }
 
-    RefreshFishCueLatch(scan, rod, colorScan, skip) {
-        fishA := !skip && this.IsAccepted(scan.fish)
-        fishB := rod && rod.HasProp("found") && rod.found
-        rodOk := rod && rod.HasProp("rod") && rod.rod
-        fishC := rodOk && colorScan && colorScan.HasProp("found") && colorScan.found
-        if fishA {
-            detail := this.lastFish.HasProp("text") ? this.lastFish.text : ""
+
+    SpotPack(spot) {
+        return { text: "已停用", tone: "mute", pct: 0 }
+    }
+
+
+    RefreshFishCueLatch(bite) {
+        if bite && bite.HasProp("hit") && bite.hit {
+            detail := bite.HasProp("note") ? bite.note : "咬钩"
             this.latchFishA := "已触发 " . detail
             this.lastFish.text := this.latchFishA
             this.lastFish.tone := "good"
             this.lastFish.pct := 100
+            this.lastFishMode := { text: "咬钩触发", tone: "good", pct: 100 }
         } else if this.latchFishA != "" && this.fishBusy {
             this.lastFish.text := this.latchFishA
             this.lastFish.tone := "good"
             this.lastFish.pct := 100
-        } else
-            this.latchFishA := ""
-
-        if fishB {
-            detail := this.lastFishRod.HasProp("text") ? this.lastFishRod.text : ""
-            this.latchFishB := "已触发 " . detail
-            this.lastFishRod.text := this.latchFishB
-            this.lastFishRod.tone := "good"
-            this.lastFishRod.pct := 100
-        } else if this.latchFishB != "" && this.fishBusy {
-            this.lastFishRod.text := this.latchFishB
-            this.lastFishRod.tone := "good"
-            this.lastFishRod.pct := 100
-        } else
-            this.latchFishB := ""
-
-        if fishC {
-            detail := (colorScan.HasProp("note") ? colorScan.note : FishColorBlockSearch.lastNote)
-            this.latchFishC := "已触发 " . detail
-            this.lastFishColor.text := this.latchFishC
-            this.lastFishColor.tone := "good"
-            this.lastFishColor.pct := 100
-        } else if this.latchFishC != "" && this.fishBusy {
-            this.lastFishColor.text := this.latchFishC
-            this.lastFishColor.tone := "good"
-            this.lastFishColor.pct := 100
-        } else
-            this.latchFishC := ""
-
-        if this.fishBusy {
-            ; DoFishCycle 自行更新 lastFishMode
-        } else if this.UserClickGuarded() {
-            left := Max(0, Integer(AppConfig.FishUserClickGuardMs) - (A_TickCount - this.lastUserLmbTick))
-            this.lastFishMode := { text: "松手保护 " . left . "ms", tone: "warn", pct: 40 }
         } else {
-            this.lastFishMode := { text: "待命", tone: "mute", pct: 0 }
+            this.latchFishA := ""
+            this.lastFishMode := { text: (AppConfig.AutoFish ? "监视咬钩" : "关闭"), tone: "mute", pct: 0 }
         }
+        this.latchFishB := ""
+        this.latchFishC := ""
+        this.latchFishD := ""
+        this.lastFishAll := this.lastFish
     }
+
 
     UpdateUserLmbGuard() {
 
@@ -1134,38 +1285,28 @@ class PreviewApp {
         return (A_TickCount - this.lastUserLmbTick) < guard
     }
 
-    RefreshBugTideColorLatch(btColor) {
-        hit := btColor && btColor.HasProp("found") && btColor.found
-        if hit {
-            detail := btColor.HasProp("note") ? btColor.note : BugTideColorBlockSearch.lastNote
-            this.latchBugTideColor := "已触发 " . detail
-            this.lastBugTideColor.text := this.latchBugTideColor
-            this.lastBugTideColor.tone := "good"
-            this.lastBugTideColor.pct := 100
-        } else if this.latchBugTideColor != "" {
-            ; 单击瞬间保持显示；下一帧无命中则清
-            this.latchBugTideColor := ""
-        }
-    }
-
-    MaybeAct(scan, rod := 0, colorScan := 0, btColor := 0, goldSkip := false) {
+    MaybeAct(scan, bite := 0, catchHit := 0) {
         if this.fishBusy
             return
-        rodOk := rod && rod.HasProp("rod") && rod.rod
-        bugOk := !goldSkip && this.IsAccepted(scan.bug)
-        tideOk := !goldSkip && this.IsAccepted(scan.tide)
-        btColorOk := btColor && btColor.HasProp("found") && btColor.found
-        fishA := !goldSkip && this.IsAccepted(scan.fish)
-        fishB := rod && rod.HasProp("found") && rod.found
-        fishC := rodOk && colorScan && colorScan.HasProp("found") && colorScan.found
+        if A_TickCount < this.actionArmedAt
+            return
+        if this.dragActive || this.resizeActive
+            return
+        if !this.gamePresent
+            return
+        bugOk := catchHit && catchHit.HasProp("bug") && catchHit.bug
+        tideOk := catchHit && catchHit.HasProp("tongs") && catchHit.tongs
+        fishHit := bite && bite.HasProp("hit") && bite.hit
         guarded := this.UserClickGuarded()
-        if guarded {
-            fishA := false
-            fishB := false
-            fishC := false
-        }
-        fishOk := fishA || fishB || fishC
-        btHit := bugOk || tideOk || btColorOk
+        if guarded
+            fishHit := false
+        ; 咬钩双帧确认，漏一帧清零（降低闪帧误触发）
+        if AppConfig.AutoFish && fishHit
+            this.biteConfirmStreak += 1
+        else
+            this.biteConfirmStreak := 0
+        fishOk := this.biteConfirmStreak >= 2
+        btHit := bugOk || tideOk
         newBugTide := btHit && !this.seenBugTide
         newFish := fishOk && !this.seenFish
         this.seenBug := bugOk
@@ -1179,25 +1320,22 @@ class PreviewApp {
         if !this.CanAct()
             return
         if newFish && AppConfig.AutoFish {
-            reason := fishA ? "钩图标" : (fishB ? "竿色" : "色块")
-            pct := this.PctOf(scan.fish.HasProp("ratio") ? scan.fish.ratio : 0)
-            if fishB && pct < 1 && rod.HasProp("unique")
-                pct := Integer(Round(Min(100, rod.unique * 100 / Max(2, Integer(AppConfig.FishRodDepthsNeeded)))))
-            if fishC && pct < 1
-                pct := (colorScan && colorScan.HasProp("pct")) ? colorScan.pct : 80
-            this.DoFishCycle(pct, reason)
+            pct := bite.HasProp("pct") ? bite.pct : 80
+            this.biteConfirmStreak := 0
+            this.DoFishCycle(pct, "咬钩图标")
             return
         }
         if newBugTide && AppConfig.AutoBugTide {
-            if bugOk
-                this.DoClick("捕虫：单击", this.PctOf(scan.bug.HasProp("ratio") ? scan.bug.ratio : 0))
-            else if tideOk
-                this.DoClick("赶海：单击", this.PctOf(scan.tide.HasProp("ratio") ? scan.tide.ratio : 0))
-            else
-                this.DoClick("捕虫/赶海色块：单击", (btColor && btColor.HasProp("pct")) ? btColor.pct : 100)
-            return
+            if bugOk {
+                pct := Integer(Round(Min(100, (catchHit.HasProp("bugScore") ? catchHit.bugScore : 0) * 100)))
+                this.DoClick("捕虫：单击", pct)
+            } else {
+                pct := Integer(Round(Min(100, (catchHit.HasProp("tongsScore") ? catchHit.tongsScore : 0) * 100)))
+                this.DoClick("赶海：单击", pct)
+            }
         }
     }
+
 
     ScanPickup(info) {
         if !AppConfig.PickupEnabled || AppConfig.PickupTrigger != "recognize" {
@@ -1205,9 +1343,22 @@ class PreviewApp {
             this.pickupVisible := false
             return
         }
+        thr := this.PctOf(AppConfig.PickupMinRatio)
+        ; 循环中（长按前等待 / 按下 / 空档）不扫拾取，保留上次分数供调试显示
+        if this.PickupCycleActive() {
+            pct := this.lastPickupPct
+            phaseNote := "循环中"
+            if this.fPhase = "prehold"
+                phaseNote := "长按前等待"
+            else if this.fPhase = "down"
+                phaseNote := (AppConfig.PickupPress = "hold") ? "长按中" : "短按中"
+            else if this.fPhase = "gap"
+                phaseNote := "空档中"
+            this.lastPickup := { text: pct "%/" thr "%  " phaseNote "（暂停识别）", tone: "good", pct: Max(pct, thr) }
+            return
+        }
         scan := PickupSearch.Scan(info)
         pct := this.PctOf(scan.HasProp("ratio") ? scan.ratio : 0)
-        thr := this.PctOf(AppConfig.PickupMinRatio)
         this.lastPickupPct := pct
         if scan.HasProp("error") && scan.error != "" && !scan.found {
             this.lastPickup := { text: pct "%/" thr "%  出错", tone: "warn", pct: pct }
@@ -1235,17 +1386,26 @@ class PreviewApp {
     DoClick(msg, pct := 0) {
         if !this.CanAct()
             return
+        if this.lmbDown || this.fishBusy
+            return
         hold := AppConfig.ClickHoldMs
-        Click "Down"
         this.lmbDown := true
-        Sleep hold
-        Click "Up"
-        this.lmbDown := false
+        this.scriptPressTick := A_TickCount
+        try {
+            Click "Down"
+            Sleep hold
+        } finally {
+            this.EmitLButtonUp()
+            this.lmbDown := false
+            this.scriptReleaseTick := A_TickCount
+        }
         this.lastActionTick := A_TickCount
         this.lastAction := msg "（" pct "% / " hold "ms）"
     }
     PressLMB() {
         if this.lmbDown
+            return
+        if !AppConfig.MasterEnabled || !this.GameFocused()
             return
         Click "Down"
         this.lmbDown := true
@@ -1270,7 +1430,7 @@ class PreviewApp {
         return false
     }
 
-    DoFishCycle(pct := 0, reason := "识别") {
+    DoFishCycle(pct := 0, reason := "咬钩图标") {
         if !this.CanAct()
             return
         if this.fishBusy
@@ -1282,33 +1442,49 @@ class PreviewApp {
         this.fishStartX := sx
         this.fishStartY := sy
         aborted := false
+        outcome := "running"
         ih := 0
         scanMs := Max(1, Integer(AppConfig.FishLineScanMs))
         try {
-            ih := InputHook("L0")
-            ih.MinSendLevel := 1
-            ih.KeyOpt("{All}", "N")
-            ih.OnKeyDown := this.OnFishKeyDown.Bind(this)
-            ih.Start()
-            this.fishKeyHook := ih
-        } catch {
-            ih := 0
-            this.fishKeyHook := 0
-        }
-        try {
+            try {
+                ih := InputHook("L0")
+                ih.MinSendLevel := 1
+                ih.KeyOpt("{All}", "N")
+                ih.OnKeyDown := this.OnFishKeyDown.Bind(this)
+                ih.Start()
+                this.fishKeyHook := ih
+            } catch {
+                ih := 0
+                this.fishKeyHook := 0
+            }
             this.lastAction := "钓鱼：" . reason . " 红停白拉"
             this.lastFishMode := { text: "拉线中", tone: "good", pct: 50 }
             this.PressLMB()
+            this.ApplyScanTimer(this.gamePresent)
+
+            reelStart := A_TickCount
+            tabStreak := 0
+            lastHudCheck := 0
+            ; 安全上限：HUD 异常时避免死循环（正常靠 idle 结束）
+            reelDeadline := reelStart + Integer(FishingVision.ReelTimeoutS * 1000)
+
             loop {
                 if !AppConfig.MasterEnabled || !AppConfig.AutoFish || !this.GameFocused() || this.PlayerInterrupted() {
                     aborted := true
+                    outcome := "stopped"
+                    break
+                }
+                now := A_TickCount
+                if now >= reelDeadline {
+                    outcome := "timeout"
                     break
                 }
                 info := this.lastInfo
                 if !info || !info.found
                     info := GameWindow.GetInfo()
+
+                ; v1.0.3：框内见危险红 → 立刻松并保持松；无红 → 按住
                 line := FishLineSearch.Scan(info)
-                ; 仅认红：框内有红 → 立刻松并保持松；无红 → 按住。不因无线/超时结束。
                 if line.found && Integer(line.level) >= 3 {
                     this.ReleaseLMB()
                     this.lastFishMode := { text: "拉线（危险·松开）", tone: "warn", pct: 100 }
@@ -1323,10 +1499,30 @@ class PreviewApp {
                         this.lastAction := "钓鱼：无红按住"
                     }
                 }
+
+                ; 右下角 idle HUD（Tab）连续 2 帧 → 上鱼结束
+                if (now - lastHudCheck) >= 60 {
+                    lastHudCheck := now
+                    idle := false
+                    if FishingVision.ready && (now - reelStart) >= 800
+                        idle := FishingVision.CheckIdle(info)
+                    if idle {
+                        tabStreak += 1
+                        if tabStreak >= 2 {
+                            this.ReleaseLMB()
+                            outcome := "caught"
+                            break
+                        }
+                    } else
+                        tabStreak := 0
+                }
+
                 Sleep scanMs
             }
         } finally {
-            this.ReleaseLMB()
+            this.lmbDown := false
+            this.EmitLButtonUp()
+            this.scriptReleaseTick := A_TickCount
             if ih {
                 try ih.Stop()
             }
@@ -1336,6 +1532,7 @@ class PreviewApp {
             this.fishLoopIndex := 0
             this.lastActionTick := A_TickCount
             this.seenFish := true
+            this.biteConfirmStreak := 0
             if !AppConfig.MasterEnabled {
                 this.lastAction := "总开关已关闭，已暂停按键"
                 this.lastFishMode := { text: "待命", tone: "mute", pct: 0 }
@@ -1346,11 +1543,12 @@ class PreviewApp {
                 this.lastAction := "钓鱼：玩家操作，已中止"
                 this.lastFishMode := { text: "待命", tone: "mute", pct: 0 }
             } else {
-                this.lastAction := "钓鱼：完成（" . reason . "）"
+                this.lastAction := "钓鱼：完成（" . reason . " / " . outcome . "）"
                 this.lastFishMode := { text: "待命", tone: "mute", pct: 0 }
             }
         }
     }
+
 
     OnFishKeyDown(ih, vk, sc) {
         ; MinSendLevel=1：脚本 Send（level 0）不触发；物理按键会中止
@@ -1397,6 +1595,9 @@ class PreviewApp {
         path := dir "\capture_" FormatTime(, "yyyyMMdd_HHmmss") ".png"
         this.iconBox.Hide()
         this.eatBox.Hide()
+        this.rodBox.Hide()
+        if this.rodCircle
+            this.rodCircle.Hide()
         prevMode := this.mode
         this.gui.Hide()
         Sleep 150
@@ -1432,17 +1633,20 @@ class PreviewApp {
 
 
     EmergencyStop(*) {
+        try FishingVision.Shutdown()
         this.ReleaseAllInputs()
         TrayTip("AutoPetit", "已紧急停止")
         this.Exit()
     }
     ReleaseAllInputs() {
+        this.fishKeyAbort := true
         this.ReleaseF()
         try Send "{z up}"
         this.zDown := false
-        this.ReleaseLMB()
+        this.ForceReleaseMouse("release-all")
     }
     Exit() {
+        try FishingVision.Shutdown()
         if this.dragActive
             this.EndDrag()
         if this.resizeActive
@@ -1455,8 +1659,15 @@ class PreviewApp {
             this.RememberSettingsPos(true)
         else
             this.RememberCompactPos(true)
-        if this.onScan
+        if this.onScan {
             SetTimer(this.onScan, 0)
+            this.activeScanMs := 0
+        }
+        if this.onRodScan {
+            SetTimer(this.onRodScan, 0)
+            this.rodFastActive := false
+            this.activeRodScanMs := 0
+        }
         if this.onF
             SetTimer(this.onF, 0)
         if this.onEat
@@ -1469,19 +1680,28 @@ class PreviewApp {
             SetTimer(this.onDrag, 0)
         if this.onResize
             SetTimer(this.onResize, 0)
+        if this.onMouseSafe
+            SetTimer(this.onMouseSafe, 0)
+        if this.onRodEdit
+            SetTimer(this.onRodEdit, 0)
+        if this.onRodScan
+            SetTimer(this.onRodScan, 0)
         this.ReleaseAllInputs()
         if this.iconBox
             this.iconBox.Shutdown()
         if this.eatBox
             this.eatBox.Shutdown()
+        if this.rodBox
+            this.rodBox.Shutdown()
+        if this.rodCircle
+            this.rodCircle.Shutdown()
         try this.wvc := 0
         try this.wv := 0
+        try FishingVision.Shutdown()
         HungerSearch.Shutdown()
         PickupSearch.Shutdown()
-        FishRodSearch.Shutdown()
-        FishColorBlockSearch.Shutdown()
-        BugTideColorBlockSearch.Shutdown()
         FishLineSearch.Shutdown()
+        BugTideColorBlockSearch.Shutdown()
         IconSearch.Shutdown()
         ScreenCapture.Shutdown()
         ExitApp

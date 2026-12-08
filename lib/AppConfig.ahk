@@ -6,6 +6,9 @@ class AppConfig {
     static RegionOffsetY := -70
     static ShowOverlay := true
     static ShowEatOverlay := true
+    static ShowRodOverlay := false
+    ; HDR 显示下红线易洗白时启用心跳卸力（对齐 MaaPetit）；普通 SDR 保持关闭=连续按住
+    static FishHdrHeartbeat := false
     static ScanIntervalMs := 20
     static AutoBug := true
     static AutoTide := true
@@ -45,12 +48,24 @@ class AppConfig {
     static PickupPress := "click"        ; click | hold
     ; 长按拾取前空等（仅 hold），防识别帧切到按下太快
     static PickupPreHoldMs := 20
-    ; 鱼竿徽章呼吸色（右下角圆内随机采样）
+    ; 鱼竿徽章呼吸色（右下角圆内固定采样点，同点跨帧互异黄深度）
     static FishRodSamples := 24
     static FishRodDepthsNeeded := 2
     static FishRodHistory := 10
     static FishRodMissClear := 4
-    ; 钓鱼图标 Y 抖动
+    ; 兼容旧键；竿点快扫优先用 FishRodSpotScanMs
+    static FishRodFastScanMs := 5
+    ; 认竿后三点外接圆定点测黄（轻量 GetPixel）
+    static FishRodSpotScanMs := 1
+    static FishRodSpotCount := 3
+    static FishRodSpotSimilarity := 90
+    static FishRodSpotClusterSimilarity := 92
+    static FishRodSpotMajority := 80
+    ; 竿点圆自定义（1920×1080 客户区）；关闭时用三点外接圆
+    static FishRodSpotCustom := false
+    static FishRodSpotCx := 1833.0
+    static FishRodSpotCy := 988.0
+    static FishRodSpotR := 55.0
     ; 色块更新：钓鱼识别区内目标色至少 n 种
     static FishColorNeedN := 2
     static FishColorSimilarity := 85
@@ -106,6 +121,8 @@ class AppConfig {
             this.RegionOffsetY := Integer(Number(IniRead(this.Path, "Search", "RegionOffsetY", "-70")))
             this.ShowOverlay := (IniRead(this.Path, "Search", "ShowOverlay", "1") = "1")
             this.ShowEatOverlay := (IniRead(this.Path, "Search", "ShowEatOverlay", "1") = "1")
+            this.ShowRodOverlay := (IniRead(this.Path, "Search", "ShowRodOverlay", "0") = "1")
+            this.FishHdrHeartbeat := (IniRead(this.Path, "Action", "FishHdrHeartbeat", "0") = "1")
             this.ScanIntervalMs := this.ClampScanMs(Integer(Number(IniRead(this.Path, "Search", "ScanIntervalMs", "20"))))
             this.EatX := Integer(Number(IniRead(this.Path, "Search", "EatX", "610")))
             this.EatY := Integer(Number(IniRead(this.Path, "Search", "EatY", "238")))
@@ -155,6 +172,20 @@ class AppConfig {
             this.FishRodDepthsNeeded := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodDepthsNeeded", "2"))), 2, 5)
             this.FishRodHistory := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodHistory", "10"))), 3, 30)
             this.FishRodMissClear := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodMissClear", "4"))), 1, 20)
+            this.FishRodFastScanMs := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodFastScanMs", "5"))), 1, 50)
+            rawSpotMs := IniRead(this.Path, "Action", "FishRodSpotScanMs", "")
+            if (rawSpotMs = "" || rawSpotMs = "ERROR")
+                this.FishRodSpotScanMs := this.FishRodFastScanMs
+            else
+                this.FishRodSpotScanMs := this.ClampInt(Integer(Number(rawSpotMs)), 1, 50)
+            this.FishRodSpotCount := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodSpotCount", "3"))), 3, 24)
+            this.FishRodSpotSimilarity := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodSpotSimilarity", "90"))), 0, 100)
+            this.FishRodSpotClusterSimilarity := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodSpotClusterSimilarity", "92"))), 50, 100)
+            this.FishRodSpotMajority := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishRodSpotMajority", "80"))), 50, 100)
+            this.FishRodSpotCustom := (IniRead(this.Path, "Action", "FishRodSpotCustom", "0") = "1")
+            this.FishRodSpotCx := Number(IniRead(this.Path, "Action", "FishRodSpotCx", "1833"))
+            this.FishRodSpotCy := Number(IniRead(this.Path, "Action", "FishRodSpotCy", "988"))
+            this.FishRodSpotR := Max(8.0, Number(IniRead(this.Path, "Action", "FishRodSpotR", "55")))
             this.FishColorNeedN := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishColorNeedN", "2"))), 1, 3)
             this.FishColorSimilarity := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "FishColorSimilarity", "85"))), 50, 100)
             this.BugTideColorNeedN := this.ClampInt(Integer(Number(IniRead(this.Path, "Action", "BugTideColorNeedN", "3"))), 1, 3)
@@ -184,6 +215,8 @@ class AppConfig {
             this.RegionOffsetY := -70
             this.ShowOverlay := true
             this.ShowEatOverlay := true
+            this.ShowRodOverlay := false
+            this.FishHdrHeartbeat := false
             this.ScanIntervalMs := 20
             this.EatX := 610
             this.EatY := 238
@@ -224,6 +257,16 @@ class AppConfig {
             this.FishRodDepthsNeeded := 2
             this.FishRodHistory := 10
             this.FishRodMissClear := 4
+            this.FishRodFastScanMs := 5
+            this.FishRodSpotScanMs := 1
+            this.FishRodSpotCount := 3
+            this.FishRodSpotSimilarity := 90
+            this.FishRodSpotClusterSimilarity := 92
+            this.FishRodSpotMajority := 80
+            this.FishRodSpotCustom := false
+            this.FishRodSpotCx := 1833.0
+            this.FishRodSpotCy := 988.0
+            this.FishRodSpotR := 55.0
             this.FishColorNeedN := 2
             this.FishColorSimilarity := 85
             this.BugTideColorNeedN := 3
@@ -359,6 +402,29 @@ class AppConfig {
     }
     static SetShowEatOverlay(on, save := true) {
         this.ShowEatOverlay := !!on
+        if save
+            this.Save()
+    }
+    static SetShowRodOverlay(on, save := true) {
+        this.ShowRodOverlay := !!on
+        if save
+            this.Save()
+    }
+    ; cx,cy,r：1920×1080 客户区坐标
+    static SetFishRodSpotCircle(cx, cy, r, custom := true, save := true) {
+        ; 竿点策略已移除；保留空实现避免旧 UI 报错
+        this.FishRodSpotCustom := !!custom
+        this.FishRodSpotCx := Number(cx)
+        this.FishRodSpotCy := Number(cy)
+        this.FishRodSpotR := Max(8.0, Number(r))
+        if save
+            this.Save()
+    }
+    static ResetFishRodSpotCircle(save := true) {
+        this.FishRodSpotCustom := false
+        this.FishRodSpotCx := 1833.0
+        this.FishRodSpotCy := 988.0
+        this.FishRodSpotR := 55.0
         if save
             this.Save()
     }
@@ -548,6 +614,8 @@ class AppConfig {
         IniWrite(this.RegionOffsetY, this.Path, "Search", "RegionOffsetY")
         IniWrite(this.ShowOverlay ? "1" : "0", this.Path, "Search", "ShowOverlay")
         IniWrite(this.ShowEatOverlay ? "1" : "0", this.Path, "Search", "ShowEatOverlay")
+        IniWrite(this.ShowRodOverlay ? "1" : "0", this.Path, "Search", "ShowRodOverlay")
+        IniWrite(this.FishHdrHeartbeat ? "1" : "0", this.Path, "Action", "FishHdrHeartbeat")
         IniWrite(this.ScanIntervalMs, this.Path, "Search", "ScanIntervalMs")
         IniWrite(this.EatX, this.Path, "Search", "EatX")
         IniWrite(this.EatY, this.Path, "Search", "EatY")
@@ -586,6 +654,16 @@ class AppConfig {
         IniWrite(this.FishRodDepthsNeeded, this.Path, "Action", "FishRodDepthsNeeded")
         IniWrite(this.FishRodHistory, this.Path, "Action", "FishRodHistory")
         IniWrite(this.FishRodMissClear, this.Path, "Action", "FishRodMissClear")
+        IniWrite(this.FishRodFastScanMs, this.Path, "Action", "FishRodFastScanMs")
+        IniWrite(this.FishRodSpotScanMs, this.Path, "Action", "FishRodSpotScanMs")
+        IniWrite(this.FishRodSpotCount, this.Path, "Action", "FishRodSpotCount")
+        IniWrite(this.FishRodSpotSimilarity, this.Path, "Action", "FishRodSpotSimilarity")
+        IniWrite(this.FishRodSpotClusterSimilarity, this.Path, "Action", "FishRodSpotClusterSimilarity")
+        IniWrite(this.FishRodSpotMajority, this.Path, "Action", "FishRodSpotMajority")
+        IniWrite(this.FishRodSpotCustom ? "1" : "0", this.Path, "Action", "FishRodSpotCustom")
+        IniWrite(Format("{:.2f}", this.FishRodSpotCx), this.Path, "Action", "FishRodSpotCx")
+        IniWrite(Format("{:.2f}", this.FishRodSpotCy), this.Path, "Action", "FishRodSpotCy")
+        IniWrite(Format("{:.2f}", this.FishRodSpotR), this.Path, "Action", "FishRodSpotR")
         IniWrite(Format("{:.2f}", this.FishRegionHScale), this.Path, "Action", "FishRegionHScale")
         IniWrite(this.FishRegionExtraDown, this.Path, "Action", "FishRegionExtraDown")
         IniWrite(Format("{:.2f}", this.FishRodMinRatio), this.Path, "Action", "FishRodMinRatio")
@@ -648,6 +726,8 @@ class AppConfig {
             case "AutoPickup": this.SetPickupEnabled(value = "1" || value = 1), this.SetPickupTrigger("recognize")
             case "ShowOverlay": this.SetShowOverlay(value = "1" || value = 1)
             case "ShowEatOverlay": this.SetShowEatOverlay(value = "1" || value = 1)
+            case "ShowRodOverlay": this.SetShowRodOverlay(value = "1" || value = 1)
+            case "FishHdrHeartbeat": this.FishHdrHeartbeat := (value = "1" || value = 1), this.Save()
             case "FMode": this.SetPickupPress(value)
             case "PickupFMode": this.SetPickupPress(value)
             case "ScanIntervalMs": this.SetScanIntervalMs(Integer(Number(value)))
@@ -665,6 +745,26 @@ class AppConfig {
             case "FishRodSamples": this.FishRodSamples := this.ClampInt(Integer(Number(value)), 8, 64), this.Save()
             case "FishRodDepthsNeeded": this.FishRodDepthsNeeded := this.ClampInt(Integer(Number(value)), 2, 5), this.Save()
             case "FishRodHistory": this.FishRodHistory := this.ClampInt(Integer(Number(value)), 3, 30), this.Save()
+            case "FishRodFastScanMs":
+                this.FishRodFastScanMs := this.ClampInt(Integer(Number(value)), 1, 50)
+                this.FishRodSpotScanMs := this.FishRodFastScanMs
+                this.Save()
+            case "FishRodSpotScanMs":
+                this.FishRodSpotScanMs := this.ClampInt(Integer(Number(value)), 1, 50)
+                this.FishRodFastScanMs := this.FishRodSpotScanMs
+                this.Save()
+            case "FishRodSpotCount": this.FishRodSpotCount := this.ClampInt(Integer(Number(value)), 3, 24), this.Save()
+            case "FishRodSpotSimilarity": this.FishRodSpotSimilarity := this.ClampInt(Integer(Number(value)), 0, 100), this.Save()
+            case "FishRodSpotClusterSimilarity": this.FishRodSpotClusterSimilarity := this.ClampInt(Integer(Number(value)), 50, 100), this.Save()
+            case "FishRodSpotMajority": this.FishRodSpotMajority := this.ClampInt(Integer(Number(value)), 50, 100), this.Save()
+            case "FishRodSpotCx": this.FishRodSpotCx := Number(value), this.FishRodSpotCustom := true, this.Save()
+            case "FishRodSpotCy": this.FishRodSpotCy := Number(value), this.FishRodSpotCustom := true, this.Save()
+            case "FishRodSpotR": this.FishRodSpotR := Max(8.0, Number(value)), this.FishRodSpotCustom := true, this.Save()
+            case "FishRodSpotCustom":
+                if (value = "1" || value = 1)
+                    this.FishRodSpotCustom := true
+                else
+                    this.ResetFishRodSpotCircle(true)
             case "FishUserClickGuardMs": this.FishUserClickGuardMs := this.ClampInt(Integer(Number(value)), 0, 10000), this.Save()
             case "FishAbortMovePx": this.FishAbortMovePx := this.ClampInt(Integer(Number(value)), 2, 40), this.Save()
             case "FishReleaseMs": this.FishReleaseMs := this.ClampInt(Integer(Number(value)), 100, 5000), this.Save()
@@ -714,6 +814,8 @@ class AppConfig {
             PickupPress: this.PickupPress,
             ShowOverlay: this.ShowOverlay ? 1 : 0,
             ShowEatOverlay: this.ShowEatOverlay ? 1 : 0,
+            ShowRodOverlay: this.ShowRodOverlay ? 1 : 0,
+            FishHdrHeartbeat: this.FishHdrHeartbeat ? 1 : 0,
             ScanIntervalMs: this.ScanIntervalMs,
             RegionPct: this.Percent(),
             RegionOffsetY: this.RegionOffsetY,
@@ -729,6 +831,16 @@ class AppConfig {
             FishRodSamples: this.FishRodSamples,
             FishRodDepthsNeeded: this.FishRodDepthsNeeded,
             FishRodHistory: this.FishRodHistory,
+            FishRodFastScanMs: this.FishRodFastScanMs,
+            FishRodSpotScanMs: this.FishRodSpotScanMs,
+            FishRodSpotCount: this.FishRodSpotCount,
+            FishRodSpotSimilarity: this.FishRodSpotSimilarity,
+            FishRodSpotClusterSimilarity: this.FishRodSpotClusterSimilarity,
+            FishRodSpotMajority: this.FishRodSpotMajority,
+            FishRodSpotCustom: this.FishRodSpotCustom ? 1 : 0,
+            FishRodSpotCx: Integer(Round(this.FishRodSpotCx)),
+            FishRodSpotCy: Integer(Round(this.FishRodSpotCy)),
+            FishRodSpotR: Integer(Round(this.FishRodSpotR)),
             FishUserClickGuardMs: this.FishUserClickGuardMs,
             FishAbortMovePx: this.FishAbortMovePx,
             FishReleaseMs: this.FishReleaseMs,

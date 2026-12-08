@@ -63,12 +63,16 @@ class ScreenCapture {
         return this.CaptureRectBitmap(info.clientX, info.clientY, info.clientW, info.clientH)
     }
 
-    static SaveRect(x, y, w, h, path) {
+    ; format: "png" (default) or "bmp" — BMP is faster for vision IPC (no zlib).
+    static SaveRect(x, y, w, h, path, format := "png") {
         pBitmap := this.CaptureRectBitmap(x, y, w, h)
         if !pBitmap
             return false
         clsid := Buffer(16, 0)
-        if DllCall("ole32\CLSIDFromString", "wstr", "{557CF406-1A04-11D3-9A73-0000F81EF32E}", "ptr", clsid) {
+        enc := (StrLower(format) = "bmp")
+            ? "{557CF400-1A04-11D3-9A73-0000F81EF32E}"
+            : "{557CF406-1A04-11D3-9A73-0000F81EF32E}"
+        if DllCall("ole32\CLSIDFromString", "wstr", enc, "ptr", clsid) {
             DllCall("gdiplus\GdipDisposeImage", "ptr", pBitmap)
             return false
         }

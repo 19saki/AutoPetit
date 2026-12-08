@@ -26,6 +26,13 @@ class GameWindow {
         cls := WinGetClass(hwnd)
         WinGetPos(&x, &y, &w, &h, hwnd)
         WinGetClientPos(&cx, &cy, &cw, &ch, hwnd)
+        ; 无客户区/过小窗不当作可识别游戏（避免幽灵进程窗触发截图与输入）
+        if cw < 640 || ch < 360 {
+            return {
+                found: false, hwnd: 0, title: title, class: cls, process: this.ProcessName,
+                x: 0, y: 0, w: 0, h: 0, clientX: 0, clientY: 0, clientW: 0, clientH: 0
+            }
+        }
         return {
             found: true, hwnd: hwnd, title: title, class: cls, process: this.ProcessName,
             x: x, y: y, w: w, h: h, clientX: cx, clientY: cy, clientW: cw, clientH: ch

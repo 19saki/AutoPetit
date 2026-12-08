@@ -59,7 +59,7 @@ class IconSearch {
         return { x: x, y: y, w: w, h: h }
     }
 
-    ; 钓鱼专用：更高的搜索框，容纳咬钩上下弹跳；不影响捕虫/赶海用的 GetSearchRect
+    ; 加高内容识别框：钓鱼 / 捕虫 / 赶海共用（底框 = GetSearchRect，再按 FishRegion* 加高）
     static GetFishSearchRect(info) {
         base := this.GetSearchRect(info)
         scale := Number(this.FishRegionHScale)
@@ -109,46 +109,15 @@ class IconSearch {
         result := { bug: empty.Clone(), fish: empty.Clone(), tide: empty.Clone(), rect: 0, fishRect: 0, ms: 0, gold: false, goldSkip: false }
         if !info.found
             return result
+        ; 捕虫/赶海与咬钩均改由 OpenCV FishingVision；此处只提供识别区供叠加层显示。
         baseRect := this.GetSearchRect(info)
         fishRect := this.GetFishSearchRect(info)
-        ; 取并集截图：捕虫/赶海仍只在 baseRect 内搜；钓鱼在更高的 fishRect 内搜
-        ux := Min(baseRect.x, fishRect.x)
-        uy := Min(baseRect.y, fishRect.y)
-        ur := Max(baseRect.x + baseRect.w, fishRect.x + fishRect.w)
-        ub := Max(baseRect.y + baseRect.h, fishRect.y + fishRect.h)
-        union := { x: ux, y: uy, w: ur - ux, h: ub - uy }
         result.rect := baseRect
         result.fishRect := fishRect
-        start := A_TickCount
-        pBmp := ScreenCapture.CaptureRectBitmap(union.x, union.y, union.w, union.h)
-        if !pBmp {
-            result.ms := A_TickCount - start
-            return result
-        }
-        try {
-            if !this.HasGoldInBitmap(pBmp) {
-                result.gold := false
-                result.goldSkip := true
-                result.bug.minRatio := this.BugMinRatio
-                result.fish.minRatio := this.FishMinRatio
-                result.tide.minRatio := this.TideMinRatio
-            } else {
-                result.gold := true
-                bits := this.Lock(pBmp, union.w, union.h)
-                if bits {
-                    try {
-                        result.bug := this.SearchInSubRect(bits, union, baseRect, this.LoadTemplate(this.BugFile), this.BugMinRatio)
-                        result.tide := this.SearchInSubRect(bits, union, baseRect, this.LoadTemplate(this.TideFile), this.TideMinRatio)
-                        result.fish := this.SearchInSubRect(bits, union, fishRect, this.LoadTemplate(this.FishFile), this.FishMinRatio)
-                    } finally {
-                        this.Unlock(pBmp, bits)
-                    }
-                }
-            }
-        } finally {
-            DllCall("gdiplus\GdipDisposeImage", "ptr", pBmp)
-        }
-        result.ms := A_TickCount - start
+        result.bug.minRatio := this.BugMinRatio
+        result.fish.minRatio := this.FishMinRatio
+        result.tide.minRatio := this.TideMinRatio
+        result.ms := 0
         return result
     }
 
